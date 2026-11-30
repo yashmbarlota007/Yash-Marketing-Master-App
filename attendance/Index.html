@@ -1617,15 +1617,7 @@
           // Returned within 50m of office
           if (banner) banner.style.display = "none";
           if (exitTimeStr) {
-            let exitTime = new Date(exitTimeStr);
-            let returnTime = new Date();
-            let elapsedMins = Math.round((returnTime.getTime() - exitTime.getTime()) / 60000);
-            if (elapsedMins > 30) {
-              google.script.run.withSuccessHandler(function(res) {
-                console.log("Auto break recorded:", res);
-                triggerMonthFilterRefresh();
-              }).recordAutoGeofenceBreak(currentEmpId, exitTime.toISOString(), returnTime.toISOString(), maxDist);
-            }
+            // Cleared when back in office - no silent false break injected
             localStorage.removeItem(exitKey);
             localStorage.removeItem(distKey);
           }
