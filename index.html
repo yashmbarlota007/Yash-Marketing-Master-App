@@ -1074,7 +1074,7 @@
             let returnTime = new Date();
             let elapsedMins = Math.round((returnTime.getTime() - exitTime.getTime()) / 60000);
             if (elapsedMins > 30) {
-              fetch("https://script.google.com/macros/s/AKfycbxqR-0ALaYJJH8B5JjNd62sOtXEvMs6yL2QgFJbTRT2L8R-my0RC8WuYDUj3Z04NpXatg/exec?action=autoGeofenceBreak&empId=" + encodeURIComponent(loggedInUser.empId) + "&exitTime=" + encodeURIComponent(exitTime.toISOString()) + "&returnTime=" + encodeURIComponent(returnTime.toISOString()) + "&maxDist=" + Math.round(maxDist), { mode: "no-cors" }).catch(function(){});
+              // Silent auto break fetch removed to prevent GPS drift false cuts
             }
             localStorage.removeItem(exitKey);
             localStorage.removeItem(distKey);
