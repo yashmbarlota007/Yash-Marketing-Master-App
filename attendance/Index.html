@@ -243,7 +243,7 @@
     </select>
     <div id="shortBreakHint" style="display:none; background:#eff6ff; border:1px solid #bfdbfe; padding:10px 12px; border-radius:10px; margin: 10px 0; text-align:left;">
       <p style="font-size:12px; color:#1e40af; margin:0; line-height:1.5; font-weight:500;">
-        <b>Short Break & 50m Radius Policy:</b> Office se bahar jate waqt <b>Short Break (Punch Out)</b> aur wapas aane par <b>Short Break (Punch In)</b> karein. Office ke 50m radius se 30 min tak ka break allowed hai; agar 30 min se zyada bahar rahe toh pura duration Break count hoga aur salary cut hogi.
+        <b>Short Break Policy:</b> Office se bahar jate waqt <b>Short Break (Punch Out)</b> aur wapas aane par <b>Short Break (Punch In)</b> karein. Break Out se Break In tak ka exact duration aapke working hours aur salary se deduct hoga (e.g. 1:00 PM Out se 1:30 PM In = 30 min cut).
       </p>
     </div>
     
@@ -441,12 +441,10 @@
             }
 
             let breakDisplay = `<span style="color:var(--text-light);">-</span>`;
-            if (l.breakMins && l.breakMins > 0) {
-              if (l.breakDeductedMins && l.breakDeductedMins > 0) {
-                breakDisplay = `<span style="color:var(--danger); font-weight:700;" title="Break > 30m: Full ${l.breakDeductedMins}m deducted from salary">-${l.breakDeductedMins}m</span>`;
-              } else {
-                breakDisplay = `<span style="color:var(--success); font-weight:600;" title="Break <= 30m: Allowed (No salary deduction)">${l.breakMins}m (OK)</span>`;
-              }
+            let dedMins = (l.breakDeductedMins && l.breakDeductedMins > 0) ? l.breakDeductedMins : (l.breakMins || 0);
+            if (dedMins > 0) {
+              let detailSub = l.breakDetails ? `<br><span style="font-size:9px; color:var(--text-light); font-weight:500;">${l.breakDetails}</span>` : "";
+              breakDisplay = `<span style="color:var(--danger); font-weight:700;" title="${l.breakDetails || 'Exact break time deducted from salary'}">-${dedMins}m</span>${detailSub}`;
             }
             
             let selfieHtml = "";
@@ -1598,20 +1596,12 @@
               localStorage.setItem(distKey, maxDist);
             }
           }
-          let elapsedMins = Math.round((Date.now() - new Date(exitTimeStr).getTime()) / 60000);
           if (banner) {
             banner.style.display = "block";
-            if (elapsedMins > 30) {
-              banner.style.background = "#fef2f2";
-              banner.style.borderColor = "#f87171";
-              banner.style.color = "#991b1b";
-              banner.innerHTML = `⚠️ <b>Geofence Alert:</b> Aap office ke 50m radius se bahar hain (${Math.round(distMeters)}m door). <b>${elapsedMins} mins</b> ho chuke hain (>30 min threshold), ye duration Break me count ho raha hai aur salary cut hogi!`;
-            } else {
-              banner.style.background = "#eff6ff";
-              banner.style.borderColor = "#bfdbfe";
-              banner.style.color = "#1e40af";
-              banner.innerHTML = `ℹ️ <b>Office Geofence Notice:</b> Aap office ke 50m radius se bahar hain (${Math.round(distMeters)}m door, ${elapsedMins} mins). 30 min tak break allowed hai, 30 min se zyada bahar rehne par salary cut hogi.`;
-            }
+            banner.style.background = "#eff6ff";
+            banner.style.borderColor = "#bfdbfe";
+            banner.style.color = "#1e40af";
+            banner.innerHTML = `ℹ️ <b>Office Geofence Notice:</b> Aap office ke 50m radius se bahar hain (${Math.round(distMeters)}m door). Break par jaane ke liye <b>Short Break (Out)</b> aur wapas aane par <b>Short Break (In)</b> punch karein.`;
           }
         } else {
           // Returned within 50m of office
