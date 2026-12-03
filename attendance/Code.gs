@@ -277,8 +277,6 @@ function authorizeDrivePermissions() {
 
 // Helper Engine: Process Daily Punch Logs with Chronological Short Break Deductions
 function processDailyPunchLogs(punchesMap, staffRole) {
-  let isSales = (staffRole && (staffRole.toString().toUpperCase().includes("SALES")));
-
   for (let dKey in punchesMap) {
     let dayData = punchesMap[dKey];
     if (!dayData.rawLogs || dayData.rawLogs.length === 0) continue;
@@ -292,6 +290,13 @@ function processDailyPunchLogs(punchesMap, staffRole) {
     let isHalfDay = false;
     let totalBreakMs = 0;
     let breakStart = null;
+    let breakIntervals = [];
+
+    function fmtHm(dt) {
+      let h = String(dt.getHours()).padStart(2, '0');
+      let m = String(dt.getMinutes()).padStart(2, '0');
+      return h + ":" + m;
+    }
     
     for (let k = 0; k < dayData.rawLogs.length; k++) {
       let item = dayData.rawLogs[k];
@@ -310,39 +315,33 @@ function processDailyPunchLogs(punchesMap, staffRole) {
         punchOut = item.time;
         if (s) outSelfie = s;
         if (breakStart) {
-          totalBreakMs += Math.max(0, item.time.getTime() - breakStart.getTime());
+          let durMs = Math.max(0, item.time.getTime() - breakStart.getTime());
+          totalBreakMs += durMs;
+          let durMins = Math.round(durMs / 60000);
+          breakIntervals.push(`${fmtHm(breakStart)}-${fmtHm(item.time)} (${durMins}m*)`);
           breakStart = null;
         }
       } else if (tUpper.includes("BREAK") && (tUpper.includes("OUT") || tUpper.includes("JATE"))) {
-        breakStart = item.time;
+        if (!breakStart) {
+          breakStart = item.time;
+        }
       } else if (tUpper.includes("BREAK") && (tUpper.includes("IN") || tUpper.includes("AATE"))) {
         if (breakStart) {
-          totalBreakMs += Math.max(0, item.time.getTime() - breakStart.getTime());
+          let durMs = Math.max(0, item.time.getTime() - breakStart.getTime());
+          totalBreakMs += durMs;
+          let durMins = Math.round(durMs / 60000);
+          breakIntervals.push(`${fmtHm(breakStart)}-${fmtHm(item.time)} (${durMins}m)`);
           breakStart = null;
         }
       }
     }
 
-    // In-Office 50m Radius & 30-Minute Break Rule (Effective immediately):
-    // For In-Office staff: if total break exceeds 30 minutes, full duration is deducted from salary.
-    // If break is 30 minutes or less, 0 salary deduction (allowed grace period).
-    // Sales Boys are exempt as they are in the field for market visits.
+    // Exact Short Break Deduction Rule:
+    // Collect exact time between Short Break (Out) and Short Break (In) and deduct exact duration from hours/salary.
+    // Example: 1:00 PM Break Out to 1:30 PM Break In => 30 mins deducted.
     let totalBreakMins = Math.round(totalBreakMs / 60000);
-    let breakDeductedHours = 0;
-    let breakDeductedMinutes = 0;
-
-    if (isSales) {
-      breakDeductedHours = 0;
-      breakDeductedMinutes = 0;
-    } else {
-      if (totalBreakMins > 30) {
-        breakDeductedHours = totalBreakMs / 3600000;
-        breakDeductedMinutes = totalBreakMins;
-      } else {
-        breakDeductedHours = 0;
-        breakDeductedMinutes = 0;
-      }
-    }
+    let breakDeductedHours = totalBreakMs / 3600000;
+    let breakDeductedMinutes = totalBreakMins;
     
     dayData.in = punchIn;
     dayData.out = punchOut;
@@ -352,11 +351,10 @@ function processDailyPunchLogs(punchesMap, staffRole) {
     dayData.totalBreakHours = breakDeductedHours;
     dayData.totalBreakMinutes = totalBreakMins;
     dayData.breakDeductedMinutes = breakDeductedMinutes;
+    dayData.breakDetails = breakIntervals.join(", ");
   }
 }
 
-// ====================================================================================
-// YASH MARKETING OS - MASTER SYSTEM CODE (UPDATED WITH ADVANCE PENALTY & LOGS MODULE)
 // ====================================================================================
 
 function doGet(e) {
@@ -409,6 +407,24 @@ function doGet(e) {
       var sheet = ss.getSheetByName("Attendance_Logs") || ss.getSheetByName("Attendance Logs");
       if (sheet) {
         var lastRow = sheet.getLastRow();
+        if (e.parameter.diagEmpId) {
+          var targetDiagId = e.parameter.diagEmpId.toString().trim().toUpperCase();
+          var allData = sheet.getDataRange().getValues();
+          result.empLogs = [];
+          for (var rIdx = Math.max(1, allData.length - 400); rIdx < allData.length; rIdx++) {
+            var rId = allData[rIdx][2] ? allData[rIdx][2].toString().trim().toUpperCase() : "";
+            if (rId === targetDiagId) {
+              result.empLogs.push({
+                row: rIdx + 1,
+                timestamp: allData[rIdx][0],
+                name: allData[rIdx][1],
+                id: allData[rIdx][2],
+                type: allData[rIdx][3],
+                location: allData[rIdx][4]
+              });
+            }
+          }
+        }
         var startRow = Math.max(2, lastRow - 9);
         var rows = sheet.getRange(startRow, 1, lastRow - startRow + 1, sheet.getLastColumn()).getValues();
         result.logs = rows.map(function(r) {
@@ -513,10 +529,11 @@ function evaluateEmployeeMonth(empObj, empPunchesMap, daysInMonth, evalBoundary,
                     if (d <= evalBoundary) {
                         metrics.halfDays++;
                         metrics.paidDays += 0.5;
-                        metrics.totalExactHours += (empObj.shiftHours / 2);
-                        dayHrs = empObj.shiftHours / 2;
+                        let hdHrs = Math.max(0, (empObj.shiftHours / 2) - (pData.totalBreakHours || 0));
+                        metrics.totalExactHours += hdHrs;
+                        dayHrs = hdHrs;
                     }
-                    dayStatus = "Half Day";
+                    dayStatus = (pData.totalBreakMinutes > 0) ? `Half Day (${pData.totalBreakMinutes}m Break Deducted)` : "Half Day";
                 } else if (pData.in && pData.out) {
                     let inDate = new Date(pData.in);
                     let outDate = new Date(pData.out);
@@ -562,11 +579,7 @@ function evaluateEmployeeMonth(empObj, empPunchesMap, daysInMonth, evalBoundary,
                     
                     let breakDesc = "";
                     if (pData && pData.totalBreakMinutes > 0) {
-                        if (pData.totalBreakHours > 0) {
-                            breakDesc = `${pData.totalBreakMinutes}m Break Deducted`;
-                        } else {
-                            breakDesc = `${pData.totalBreakMinutes}m Break Allowed`;
-                        }
+                        breakDesc = `${pData.totalBreakMinutes}m Break Deducted`;
                     }
 
                     if (otMinutes > 0) {
@@ -649,6 +662,7 @@ function evaluateEmployeeMonth(empObj, empPunchesMap, daysInMonth, evalBoundary,
                 outSelfie: pData ? (pData.outSelfie || "") : "",
                 breakMins: pData ? (pData.totalBreakMinutes || 0) : 0, 
                 breakDeductedMins: pData ? (pData.breakDeductedMinutes || 0) : 0,
+                breakDetails: pData ? (pData.breakDetails || "") : "",
                 otMins: otMinutes,
                 bufferApplied: bufferApplied,
                 hrs: typeof dayHrs === 'number' ? dayHrs.toFixed(2) : dayHrs 
@@ -996,7 +1010,7 @@ function processPunch(empId, type, location, imgBase64) {
     if (type === "Short Break (Out)") {
       return `Short Break Punch Out recorded at ${timeStr}. Break duration working hours se cut hoga.`;
     } else if (type === "Short Break (In)") {
-      return `Short Break Punch In recorded at ${timeStr}. Welcome back! Working hours resumed.`;
+      return `Short Break Punch In recorded at ${timeStr}. Break duration (Out se In tak) working hours aur salary se deduct hoga.`;
     } else if (type === "Punch In") {
       return `Shift Start (Punch In) successfully registered at ${timeStr}!`;
     } else if (type === "Punch Out") {
