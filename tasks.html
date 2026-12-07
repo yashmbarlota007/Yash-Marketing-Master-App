@@ -2216,7 +2216,21 @@
         msgEl.style.color = "var(--text-muted)";
         msgEl.innerText = "";
 
-        function doSend(photoArray) {
+        async function doSend(photoArray) {
+          var finalPhotos = photoArray || [];
+          if (finalPhotos.length > 0) {
+            btn.innerText = "☁️ Uploading Photo(s) to Drive...";
+            try {
+              finalPhotos = await uploadPhotoArrayDirectToDrive(finalPhotos);
+            } catch (upErr) {
+              btn.disabled = false;
+              btn.innerText = "🚀 Send One-Time Task";
+              msgEl.style.color = "#dc2626";
+              msgEl.innerText = "⚠️ Photo upload failed: " + (upErr.message || upErr);
+              return;
+            }
+          }
+          photoArray = finalPhotos;
           btn.innerText = "⏳ Sending One-Time Task...";
           google.script.run.withSuccessHandler(function(res) {
             btn.disabled = false;
@@ -2511,6 +2525,41 @@
         return n + (s[(v - 20) % 10] || s[v] || s[0]);
       }
 
+      var DIRECT_DRIVE_UPLOAD_URL = "https://script.google.com/macros/s/AKfycbxp8swIa2WzUe2FbRcskp80QCF6Y76pEIYAVqUDT8HQ8lZ-j668ogyKX74Y06QMJFnZ/exec";
+
+      async function uploadPhotoDirectToDrive(payload) {
+        if (!payload || !payload.base64Data) return payload;
+        try {
+          var resp = await fetch(DIRECT_DRIVE_UPLOAD_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "uploadPhotoToDrive",
+              base64Data: payload.base64Data,
+              mimeType: payload.mimeType || "image/jpeg",
+              fileName: payload.fileName || ("photo_" + Date.now() + ".jpg")
+            })
+          });
+          var data = await resp.json();
+          if (data && data.success && data.url) {
+            return { url: data.url, fileName: payload.fileName };
+          }
+          throw new Error((data && data.message) ? data.message : "Drive upload failed");
+        } catch (err) {
+          console.error("Direct Drive upload failed:", err);
+          throw err;
+        }
+      }
+
+      async function uploadPhotoArrayDirectToDrive(photoArray) {
+        var uploaded = [];
+        for (var i = 0; i < photoArray.length; i++) {
+          var res = await uploadPhotoDirectToDrive(photoArray[i]);
+          uploaded.push(res);
+        }
+        return uploaded;
+      }
+
       function compressImageFileToPayload(file, callback) {
         var reader = new FileReader();
         reader.onload = function(e) {
@@ -2602,8 +2651,21 @@
         btn.disabled = true;
         var files = photoInput.files;
 
-        function executeAssign(photoArray) {
+        async function executeAssign(photoArray) {
+          var finalPhotos = photoArray || [];
+          if (finalPhotos.length > 0) {
+            btn.innerText = "Uploading " + finalPhotos.length + " Photo(s) to Drive...";
+            try {
+              finalPhotos = await uploadPhotoArrayDirectToDrive(finalPhotos);
+            } catch (upErr) {
+              btn.disabled = false;
+              btn.innerText = "Assign & Save to Permanent Sheet 🚀";
+              alert("⚠️ Photo Drive me upload nahi ho payi: " + (upErr.message || upErr));
+              return;
+            }
+          }
           btn.innerText = "Saving to Google Sheet...";
+          photoArray = finalPhotos;
           google.script.run.withSuccessHandler(function(res) {
             btn.disabled = false; btn.innerText = "Assign & Save to Permanent Sheet 🚀";
             document.getElementById("adminMsg").innerText = res;
@@ -4100,7 +4162,7 @@ function renderStaffContent() {
         }
       }
 
-      function confirmSubmitProof() {
+      async function confirmSubmitProof() {
         var uploadBtn = document.getElementById("uploadBtn") || document.getElementById("btnUploadSubmit");
         if (!processedWatermarkedBase64) {
           alert("Kripya pehle photo khinchein!");
@@ -4111,8 +4173,24 @@ function renderStaffContent() {
         var mimeType = processedWatermarkedMime || "image/jpeg";
         var fileName = processedWatermarkedFileName || ("proof_" + Date.now() + ".jpg");
 
-        uploadBtn.innerText = "⏳ Uploading Proof...";
+        uploadBtn.innerText = "⏳ Uploading Proof to Drive...";
         uploadBtn.disabled = true;
+
+        try {
+          var upRes = await uploadPhotoDirectToDrive({
+            base64Data: base64Data,
+            mimeType: mimeType,
+            fileName: fileName
+          });
+          if (upRes && upRes.url) {
+            base64Data = "PREUPLOADED_URL:" + upRes.url;
+          }
+        } catch (upErr) {
+          uploadBtn.disabled = false;
+          uploadBtn.innerText = "🔒 Submit Verified Proof (+10 P)";
+          alert("⚠️ Photo Drive me upload nahi ho payi: " + (upErr.message || upErr) + "\nKripya dobara try karein.");
+          return;
+        }
 
         function handleSuccess(res) {
           uploadBtn.disabled = false;
