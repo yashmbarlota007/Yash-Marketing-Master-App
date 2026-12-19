@@ -368,12 +368,41 @@
       }
     }
 
+    const DIRECT_PRODUCTS_API_URL = "https://script.google.com/macros/s/AKfycbw_HtJl9dqW4J4OnjMZkDTM98nKmuvcwfnh7vnoBKWJGdlB2afWqKRi2nn19AgVkm1t8A/exec";
+
     async function loadProductsCatalog() {
       var listEl = document.getElementById('productPickerList');
       if (listEl) listEl.innerHTML = '<div class="p-2 text-muted small"><span class="spinner-border spinner-border-sm"></span> Loading Products sheet...</div>';
       try {
         var res = await callApi('getPromoterProducts', {});
-        productsCatalog = res.products || [];
+        if (res && Array.isArray(res.products) && res.products.length > 0) {
+          productsCatalog = res.products;
+          filterProductPicker();
+          return;
+        }
+      } catch (eBackend) {}
+
+      try {
+        var dRes = await fetch(DIRECT_PRODUCTS_API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'getProducts' })
+        });
+        var dJson = await dRes.json();
+        var raw = (dJson && Array.isArray(dJson.data)) ? dJson.data : [];
+        productsCatalog = raw.map(function(row) {
+          var name = String(row['Product Name'] || row['ProductName'] || row['Model'] || '').trim();
+          var mrp = parseFloat(String(row['MRP'] || '0').replace(/[^0-9.]/g, '')) || 0;
+          var rate = parseFloat(String(row['DealerPrice'] || row['Dealer Price'] || row['Rate'] || mrp || '0').replace(/[^0-9.]/g, '')) || mrp;
+          return {
+            code: String(row['ItemCode'] || row['Code'] || '').trim(),
+            brand: String(row['Brand'] || '').trim(),
+            name: name,
+            category: String(row['Category'] || '').trim(),
+            mrp: mrp,
+            rate: rate
+          };
+        }).filter(function(p) { return p.name; });
         filterProductPicker();
       } catch (e) {
         if (listEl) listEl.innerHTML = '<div class="p-2 text-danger small">Products load error: ' + escHtml(e.message) + '</div>';
