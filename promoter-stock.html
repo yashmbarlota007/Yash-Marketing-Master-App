@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Promoter Stock &amp; Hisab — Yash Marketing</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <style>
+    body { background: #f1f5f9; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #0f172a; padding-bottom: 40px; }
+    .hero-bar { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #fff; padding: 14px 16px; border-radius: 0 0 18px 18px; }
+    .stat-card { border-radius: 14px; border: 1px solid #e2e8f0; background: #fff; padding: 10px 12px; height: 100%; }
+    .batch-card { border-radius: 14px; border: 1px solid #cbd5e1; background: #fff; padding: 12px 14px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(15,23,42,0.05); }
+    .batch-open { border-left: 5px solid #2563eb; }
+    .batch-closed { border-left: 5px solid #16a34a; }
+    .batch-shortage { border-left: 5px solid #dc2626; background: #fef2f2; }
+    .qty-pill { font-size: 11px; padding: 4px 8px; border-radius: 8px; font-weight: 700; display: inline-block; }
+    .product-pick-item { cursor: pointer; border-bottom: 1px solid #e2e8f0; padding: 8px 10px; font-size: 12.5px; }
+    .product-pick-item:hover { background: #eff6ff; }
+    .filter-pill { border-radius: 999px; font-size: 11.5px; font-weight: 700; padding: 4px 12px; }
+  </style>
+</head>
+<body>
+  <div class="hero-bar shadow-sm mb-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div>
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-box-seam-fill text-warning fs-5"></i>
+          <h5 class="mb-0 fw-bold">Promoter Stock &amp; Hisab</h5>
+        </div>
+        <div class="text-white-50" style="font-size: 11.5px;" id="userHeaderInfo">Connecting...</div>
+      </div>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-outline-light fw-bold" onclick="loadPromoterData(true)">
+          <i class="bi bi-arrow-clockwise"></i> Refresh
+        </button>
+        <button type="button" class="btn btn-sm btn-warning text-dark fw-bold" id="btnOpenIssueCard" style="display:none;" onclick="toggleIssuePanel()">
+          <i class="bi bi-plus-circle-fill"></i> Issue Stock
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="container-fluid px-3" style="max-width: 980px;">
+
+    <!-- Filter Bar -->
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <div class="d-flex gap-1 overflow-auto" id="periodFilterGroup">
+        <button type="button" class="btn btn-sm btn-primary filter-pill" onclick="setPeriodFilter('today', this)">Today</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary filter-pill" onclick="setPeriodFilter('week', this)">7 Days</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary filter-pill" onclick="setPeriodFilter('month', this)">This Month</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary filter-pill" onclick="setPeriodFilter('all', this)">All</button>
+      </div>
+      <div id="promoterFilterWrap" style="display:none;">
+        <select id="filterPromoterSelect" class="form-select form-select-sm fw-semibold" onchange="applyClientFilters()">
+          <option value="">All Promoters</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Live Summary KPIs -->
+    <div class="row g-2 mb-3">
+      <div class="col-6 col-md-3">
+        <div class="stat-card">
+          <div class="text-muted fw-bold" style="font-size: 10px; text-transform: uppercase;">Stock Qty Tally</div>
+          <div class="fw-black fs-5 text-dark mt-1" id="sumQtyMain">0 / 0</div>
+          <div class="text-muted" style="font-size: 11px;" id="sumQtySub">Issued: 0 • Sold: 0 • Bacha: 0</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="stat-card" style="border-top: 3px solid #2563eb;">
+          <div class="text-muted fw-bold" style="font-size: 10px; text-transform: uppercase;">In-Hand (Market Me)</div>
+          <div class="fw-black fs-5 text-primary mt-1" id="sumRemainingQty">0 pcs</div>
+          <div class="text-muted" style="font-size: 11px;" id="sumReturnedSub">Returned: 0 • Short: 0</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="stat-card" style="border-top: 3px solid #16a34a;">
+          <div class="text-muted fw-bold" style="font-size: 10px; text-transform: uppercase;">Total Sale Amount</div>
+          <div class="fw-black fs-5 text-success mt-1" id="sumSaleAmt">₹0</div>
+          <div class="text-muted" style="font-size: 11px;" id="sumSaleCount">0 Sale Entries</div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="stat-card" style="background: #0f172a; color: #fff; border-color: #0f172a;">
+          <div class="text-warning fw-bold" style="font-size: 10px; text-transform: uppercase;">Cash vs UPI Hisab</div>
+          <div class="fw-bold mt-1" style="font-size: 13px;" id="sumCashUpi">💵 ₹0 | 📱 ₹0</div>
+          <div class="text-white-50" style="font-size: 11px;" id="sumPendingAmt">Credit/Baaki: ₹0</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- STORE MANAGER: MORNING ISSUE PANEL -->
+    <div class="card border-0 shadow-sm mb-3" id="issueStockPanel" style="border-radius: 16px; display:none; border: 2px solid #3b82f6 !important;">
+      <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center" style="border-radius: 14px 14px 0 0;">
+        <span class="fw-bold"><i class="bi bi-box-arrow-up-right me-1"></i> Store Manager: Morning Stock Issue</span>
+        <button type="button" class="btn-close btn-close-white btn-sm" onclick="toggleIssuePanel(false)"></button>
+      </div>
+      <div class="card-body p-3">
+        <div class="row g-2 mb-2">
+          <div class="col-12 col-md-6">
+            <label class="form-label fw-bold mb-1" style="font-size: 12px;">1. Select Sales Promoter *</label>
+            <select id="issuePromoterSelect" class="form-select form-select-sm fw-semibold" onchange="onIssuePromoterSelect()">
+              <option value="">-- Select Promoter --</option>
+            </select>
+            <input type="text" id="issuePromoterCustom" class="form-control form-control-sm mt-1" style="display:none;" placeholder="Enter Promoter full name...">
+          </div>
+          <div class="col-12 col-md-6">
+            <label class="form-label fw-bold mb-1" style="font-size: 12px;">2. Route / Event / Area Notes</label>
+            <input type="text" id="issueNotes" class="form-control form-control-sm" placeholder="e.g. Sawedi Counter / Demo Van">
+          </div>
+        </div>
+
+        <div class="p-2.5 rounded border bg-light mb-2">
+          <div class="fw-bold text-dark mb-1" style="font-size: 12px;"><i class="bi bi-search text-primary"></i> 3. Pick Product from Sheet (Products)</div>
+          <input type="text" id="productSearchInput" class="form-control form-control-sm mb-1" placeholder="Type Brand, Product Name or Code (e.g. boAt, Portronics, YM0001)..." oninput="filterProductPicker()">
+          <div id="productPickerList" class="border rounded bg-white" style="max-height: 170px; overflow-y: auto;"></div>
+
+          <div class="row g-2 mt-2 align-items-end">
+            <div class="col-12 col-sm-5">
+              <label class="form-label mb-0 fw-semibold" style="font-size: 11px;">Selected Product *</label>
+              <input type="text" id="pickProdName" class="form-control form-control-sm" placeholder="Select above or type product">
+              <input type="hidden" id="pickItemCode">
+              <input type="hidden" id="pickBrand">
+            </div>
+            <div class="col-4 col-sm-2">
+              <label class="form-label mb-0 fw-semibold" style="font-size: 11px;">Issue Qty *</label>
+              <input type="number" id="pickQty" class="form-control form-control-sm fw-bold" value="5" min="1">
+            </div>
+            <div class="col-4 col-sm-2">
+              <label class="form-label mb-0 fw-semibold" style="font-size: 11px;">Rate (₹) *</label>
+              <input type="number" id="pickRate" class="form-control form-control-sm fw-bold" value="0" min="0">
+            </div>
+            <div class="col-4 col-sm-3">
+              <button type="button" class="btn btn-sm btn-dark w-100 fw-bold" onclick="addProductToIssueCart()">
+                <i class="bi bi-plus-lg"></i> Add Item
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="issueCartWrap" style="display:none;" class="mb-2">
+          <div class="fw-bold mb-1 text-primary" style="font-size: 12px;">Issue Cart Items:</div>
+          <div id="issueCartList" class="border rounded bg-white p-2"></div>
+        </div>
+
+        <button type="button" id="btnSubmitIssue" class="btn btn-primary w-100 fw-bold py-2" onclick="submitIssueStock()">
+          <i class="bi bi-check2-circle"></i> Issue Stock to Promoter
+        </button>
+      </div>
+    </div>
+
+    <!-- PROMOTER-WISE ROLLUP (Manager / CEO / MIS View) -->
+    <div id="promoterRollupCard" class="card border-0 shadow-sm mb-3" style="border-radius: 16px; display:none;">
+      <div class="card-body p-3">
+        <h6 class="fw-bold text-dark mb-2"><i class="bi bi-people-fill text-primary me-1"></i> Promoter-Wise Hisab Summary</h6>
+        <div id="promoterRollupBody"></div>
+      </div>
+    </div>
+
+    <!-- ACTIVE OPEN STOCK + BATCHES -->
+    <div class="card border-0 shadow-sm mb-3" style="border-radius: 16px;">
+      <div class="card-body p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+          <h6 class="fw-bold mb-0"><i class="bi bi-clipboard2-check-fill text-primary me-1"></i> Issued Stock &amp; Live Balance</h6>
+          <span class="badge bg-light text-dark border" id="batchCountBadge">0 batches</span>
+        </div>
+        <div id="batchesContainer">
+          <div class="text-center p-4 text-muted small">
+            <span class="spinner-border spinner-border-sm me-1"></span> Loading stock batches...
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SALES & LIVE GPS LOGS -->
+    <div class="card border-0 shadow-sm mb-3" style="border-radius: 16px;">
+      <div class="card-body p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+          <h6 class="fw-bold mb-0"><i class="bi bi-geo-alt-fill text-danger me-1"></i> Market Sales &amp; GPS Tracking Logs</h6>
+          <span class="badge bg-light text-dark border" id="salesCountBadge">0 sales</span>
+        </div>
+        <div id="salesLogsContainer">
+          <div class="text-center p-3 text-muted small">No sales logged in selected period.</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- MODAL: RECORD SALE (PROMOTER) -->
+  <div class="modal fade" id="recordSaleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+        <div class="modal-header bg-success text-white py-2.5">
+          <h6 class="modal-title fw-bold mb-0"><i class="bi bi-cart-check-fill me-1"></i> Record Product Sale</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-3">
+          <input type="hidden" id="saleBatchId">
+          <input type="hidden" id="saleMaxQty">
+          <div class="p-2.5 rounded bg-light border mb-2.5">
+            <div class="fw-bold text-dark" id="saleProdTitle">Product</div>
+            <div class="text-muted small" id="saleStockMeta">Remaining: 0 pcs</div>
+          </div>
+
+          <div class="row g-2 mb-2">
+            <div class="col-6">
+              <label class="form-label fw-bold mb-1" style="font-size: 12px;">Sold Qty *</label>
+              <input type="number" id="saleQtyInput" class="form-control form-control-sm fw-bold" value="1" min="1" oninput="recalcSaleAmounts()">
+            </div>
+            <div class="col-6">
+              <label class="form-label fw-bold mb-1" style="font-size: 12px;">Rate / Pc (₹) *</label>
+              <input type="number" id="saleRateInput" class="form-control form-control-sm fw-bold" value="0" min="0" oninput="recalcSaleAmounts()">
+            </div>
+          </div>
+
+          <div class="alert alert-info py-1.5 px-2.5 mb-2 d-flex justify-content-between align-items-center" style="font-size: 12.5px;">
+            <span>Total Sale Bill:</span>
+            <b class="fs-6" id="saleTotalBillText">₹0</b>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label fw-bold mb-1" style="font-size: 12px;">Payment Mode *</label>
+            <select id="salePayMode" class="form-select form-select-sm fw-bold" onchange="onSalePayModeChange()">
+              <option value="Cash">💵 Full Cash</option>
+              <option value="UPI">📱 Full UPI / PhonePe</option>
+              <option value="Split">🔀 Cash + UPI Split</option>
+              <option value="Credit">📝 Credit / Baaki</option>
+            </select>
+          </div>
+
+          <div class="row g-2 mb-2" id="saleSplitRow" style="display:none;">
+            <div class="col-4">
+              <label class="form-label mb-0" style="font-size: 11px;">Cash (₹)</label>
+              <input type="number" id="saleCashInput" class="form-control form-control-sm fw-bold" value="0" min="0">
+            </div>
+            <div class="col-4">
+              <label class="form-label mb-0" style="font-size: 11px;">UPI (₹)</label>
+              <input type="number" id="saleUpiInput" class="form-control form-control-sm fw-bold" value="0" min="0">
+            </div>
+            <div class="col-4">
+              <label class="form-label mb-0" style="font-size: 11px;">Credit (₹)</label>
+              <input type="number" id="saleCreditInput" class="form-control form-control-sm fw-bold" value="0" min="0">
+            </div>
+          </div>
+
+          <div class="row g-2 mb-2">
+            <div class="col-7">
+              <label class="form-label fw-bold mb-1" style="font-size: 12px;">Customer / Shop Name *</label>
+              <input type="text" id="saleCustomerInput" class="form-control form-control-sm" placeholder="e.g. Rajesh Patil / Om Mobile">
+            </div>
+            <div class="col-5">
+              <label class="form-label fw-bold mb-1" style="font-size: 12px;">Mobile No.</label>
+              <input type="tel" id="salePhoneInput" class="form-control form-control-sm" placeholder="Optional">
+            </div>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label fw-bold mb-1" style="font-size: 12px;">Live GPS Tracking</label>
+            <div class="input-group input-group-sm">
+              <input type="text" id="saleGpsInput" class="form-control" readonly placeholder="Fetching GPS...">
+              <button type="button" class="btn btn-outline-primary" onclick="fetchSaleGps()"><i class="bi bi-geo-alt"></i></button>
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <input type="text" id="saleNotesInput" class="form-control form-control-sm" placeholder="Notes (optional)">
+          </div>
+
+          <button type="button" id="btnSaveSale" class="btn btn-success w-100 fw-bold py-2" onclick="submitPromoterSale()">
+            <i class="bi bi-check-circle-fill"></i> Save Sale &amp; Update Balance
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EVENING RETURN & SETTLEMENT (STORE MANAGER) -->
+  <div class="modal fade" id="closeBatchModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+        <div class="modal-header bg-dark text-white py-2.5">
+          <h6 class="modal-title fw-bold mb-0"><i class="bi bi-shield-check text-warning me-1"></i> Evening Stock Return &amp; Settlement</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-3">
+          <input type="hidden" id="closeBatchId">
+          <input type="hidden" id="closeExpectedQty">
+          <div class="p-2.5 rounded border bg-light mb-3" id="closeBatchSummaryBox"></div>
+
+          <div class="mb-2.5">
+            <label class="form-label fw-bold mb-1" style="font-size: 12px;">Physical Returned Qty (Wapas Kitne Mile) *</label>
+            <input type="number" id="closeReturnedQty" class="form-control fw-bold" min="0" oninput="onCloseQtyChange()">
+            <div id="closeShortageWarn" class="text-danger fw-bold mt-1" style="font-size: 11.5px; display:none;"></div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold mb-1" style="font-size: 12px;">Settlement / Verification Notes</label>
+            <input type="text" id="closeNotes" class="form-control form-control-sm" placeholder="e.g. All 4 pcs checked & Cash ₹1,099 received">
+          </div>
+
+          <button type="button" id="btnConfirmClose" class="btn btn-dark w-100 fw-bold py-2" onclick="submitCloseBatch()">
+            <i class="bi bi-lock-fill text-warning"></i> Verify Return &amp; Close Hisab
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    const PROMOTER_API_URL = "https://script.google.com/macros/s/AKfycbxEqsfxcoZR0lp6X4TFfmZNgTwV1NL1bU7T5nUzL6CeraBSWgtbdBAMXBtigRSDy4nj/exec";
+    const urlParams = new URLSearchParams(window.location.search);
+    const currentEmpId = urlParams.get('empId') || localStorage.getItem('ym_master_id') || '';
+    const currentRole = (urlParams.get('role') || localStorage.getItem('ym_master_role') || 'Sales Promoter').trim();
+    const currentName = (urlParams.get('name') || localStorage.getItem('ym_master_name') || currentEmpId || 'Staff').trim();
+
+    function isManagerRole(roleStr) {
+      var r = String(roleStr || '').trim().toUpperCase();
+      return ['CEO', 'OWNER', 'OWNER 2', 'MIS', 'STORE MANAGER', 'MANAGER', 'ACCOUNTANT'].indexOf(r) !== -1;
+    }
+
+    var isMgr = isManagerRole(currentRole);
+    var currentPeriod = 'today';
+    var cachedDashboard = null;
+    var productsCatalog = [];
+    var issueCart = [];
+    var lastGpsCoords = { lat: '', lng: '' };
+
+    document.getElementById('userHeaderInfo').innerText = currentName + ' • ' + currentRole + (isMgr ? ' (Issue & Verify Mode)' : ' (Field Sale Mode)');
+    if (isMgr) {
+      document.getElementById('btnOpenIssueCard').style.display = 'inline-block';
+      document.getElementById('promoterFilterWrap').style.display = 'block';
+    }
+
+    function escHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function escAttr(s) {
+      return String(s || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+    function fmtRs(n) {
+      return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+    }
+
+    async function callApi(action, payload) {
+      var body = Object.assign({ action: action }, payload || {});
+      var res = await fetch(PROMOTER_API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(body)
+      });
+      var data = await res.json();
+      if (!data || data.success === false) {
+        throw new Error((data && data.error) ? data.error : 'API request failed');
+      }
+      return data;
+    }
+
+    function toggleIssuePanel(forceState) {
+      var panel = document.getElementById('issueStockPanel');
+      if (!panel) return;
+      var show = (typeof forceState === 'boolean') ? forceState : (panel.style.display === 'none');
+      panel.style.display = show ? 'block' : 'none';
+      if (show && productsCatalog.length === 0) {
+        loadProductsCatalog();
+      }
+    }
+
+    async function loadProductsCatalog() {
+      var listEl = document.getElementById('productPickerList');
+      if (listEl) listEl.innerHTML = '<div class="p-2 text-muted small"><span class="spinner-border spinner-border-sm"></span> Loading Products sheet...</div>';
+      try {
+        var res = await callApi('getPromoterProducts', {});
+        productsCatalog = res.products || [];
+        filterProductPicker();
+      } catch (e) {
+        if (listEl) listEl.innerHTML = '<div class="p-2 text-danger small">Products load error: ' + escHtml(e.message) + '</div>';
+      }
+    }
+
+    function filterProductPicker() {
+      var listEl = document.getElementById('productPickerList');
+      if (!listEl) return;
+      var q = String(document.getElementById('productSearchInput').value || '').trim().toLowerCase();
+      var matches = productsCatalog.filter(function(p) {
+        if (!q) return true;
+        return (p.name + ' ' + p.brand + ' ' + p.code + ' ' + p.category).toLowerCase().indexOf(q) !== -1;
+      }).slice(0, 40);
+
+      if (matches.length === 0) {
+        listEl.innerHTML = '<div class="p-2 text-muted small">No matching product found. Aap niche Product Name manually type kar sakte hain.</div>';
+        return;
+      }
+      listEl.innerHTML = matches.map(function(p, idx) {
+        var payload = encodeURIComponent(JSON.stringify(p));
+        return '<div class="product-pick-item d-flex justify-content-between align-items-center" onclick="selectPickedProduct(\'' + payload + '\')">' +
+          '<div>' +
+            '<div class="fw-bold text-dark">' + escHtml(p.name) + '</div>' +
+            '<div class="text-muted" style="font-size:10.5px;">' + escHtml(p.brand) + (p.code ? ' • ' + escHtml(p.code) : '') + ' • MRP ' + fmtRs(p.mrp) + '</div>' +
+          '</div>' +
+          '<span class="badge bg-primary-subtle text-primary fw-bold">' + fmtRs(p.rate) + '</span>' +
+        '</div>';
+      }).join('');
+    }
+
+    function selectPickedProduct(encoded) {
+      try {
+        var p = JSON.parse(decodeURIComponent(encoded));
+        document.getElementById('pickProdName').value = p.name || '';
+        document.getElementById('pickItemCode').value = p.code || '';
+        document.getElementById('pickBrand').value = p.brand || '';
+        document.getElementById('pickRate').value = Number(p.rate || p.mrp || 0);
+        document.getElementById('pickQty').focus();
+      } catch (e) {}
+    }
+
+    function addProductToIssueCart() {
+      var name = String(document.getElementById('pickProdName').value || '').trim();
+      var code = String(document.getElementById('pickItemCode').value || '').trim();
+      var brand = String(document.getElementById('pickBrand').value || '').trim();
+      var qty = parseInt(document.getElementById('pickQty').value, 10) || 0;
+      var rate = parseFloat(document.getElementById('pickRate').value) || 0;
+      if (!name || qty <= 0) {
+        alert('Product name aur valid Issue Qty (min 1) daalein.');
+        return;
+      }
+      issueCart.push({ itemCode: code, brand: brand, productName: name, issuedQty: qty, rate: rate });
+      document.getElementById('pickProdName').value = '';
+      document.getElementById('pickItemCode').value = '';
+      document.getElementById('pickBrand').value = '';
+      document.getElementById('pickQty').value = '5';
+      renderIssueCart();
+    }
+
+    function removeCartItem(idx) {
+      issueCart.splice(idx, 1);
+      renderIssueCart();
+    }
+
+    function renderIssueCart() {
+      var wrap = document.getElementById('issueCartWrap');
+      var listEl = document.getElementById('issueCartList');
+      if (!wrap || !listEl) return;
+      if (issueCart.length === 0) {
+        wrap.style.display = 'none';
+        listEl.innerHTML = '';
+        return;
+      }
+      wrap.style.display = 'block';
+      listEl.innerHTML = issueCart.map(function(it, idx) {
+        return '<div class="d-flex justify-content-between align-items-center py-1 border-bottom" style="font-size:12px;">' +
+          '<div><b>' + escHtml(it.productName) + '</b> <span class="text-muted">(' + it.issuedQty + ' pcs × ' + fmtRs(it.rate) + ')</span></div>' +
+          '<button type="button" class="btn btn-xs btn-outline-danger py-0 px-2" onclick="removeCartItem(' + idx + ')"><i class="bi bi-trash"></i></button>' +
+        '</div>';
+      }).join('');
+    }
+
+    function onIssuePromoterSelect() {
+      var sel = document.getElementById('issuePromoterSelect').value;
+      var custom = document.getElementById('issuePromoterCustom');
+      if (custom) custom.style.display = (sel === '__CUSTOM__') ? 'block' : 'none';
+    }
+
+    async function submitIssueStock() {
+      var sel = document.getElementById('issuePromoterSelect').value;
+      var promoterName = (sel === '__CUSTOM__') ? document.getElementById('issuePromoterCustom').value.trim() : sel;
+      if (!promoterName) {
+        alert('Kripya Sales Promoter select karein!');
+        return;
+      }
+      if (issueCart.length === 0) {
+        var directName = String(document.getElementById('pickProdName').value || '').trim();
+        var directQty = parseInt(document.getElementById('pickQty').value, 10) || 0;
+        if (directName && directQty > 0) {
+          addProductToIssueCart();
+        }
+      }
+      if (issueCart.length === 0) {
+        alert('Kam se kam 1 product Issue Cart me add karein!');
+        return;
+      }
+
+      var btn = document.getElementById('btnSubmitIssue');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Issuing Stock...';
+      try {
+        var res = await callApi('issuePromoterStock', {
+          promoterName: promoterName,
+          issuedBy: currentName,
+          notes: document.getElementById('issueNotes').value.trim(),
+          items: issueCart
+        });
+        issueCart = [];
+        renderIssueCart();
+        document.getElementById('issueNotes').value = '';
+        toggleIssuePanel(false);
+        alert('✅ ' + (res.message || 'Stock issued successfully!'));
+        await loadPromoterData(true);
+      } catch (e) {
+        alert('❌ Issue Error: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-check2-circle"></i> Issue Stock to Promoter';
+      }
+    }
+
+    function setPeriodFilter(period, btn) {
+      currentPeriod = period;
+      document.querySelectorAll('#periodFilterGroup button').forEach(function(b) {
+        b.className = 'btn btn-sm btn-outline-secondary filter-pill';
+      });
+      if (btn) btn.className = 'btn btn-sm btn-primary filter-pill';
+      loadPromoterData(false);
+    }
+
+    function applyClientFilters() {
+      if (cachedDashboard) renderDashboard(cachedDashboard);
+    }
+
+    async function loadPromoterData(alsoRefreshProducts) {
+      try {
+        var res = await callApi('getPromoterDashboard', {
+          period: currentPeriod,
+          promoterName: isMgr ? '' : currentName,
+          isManager: isMgr
+        });
+        cachedDashboard = res;
+        populatePromoterDropdowns(res.staffList || []);
+        renderDashboard(res);
+        if (isMgr && alsoRefreshProducts) {
+          loadProductsCatalog();
+        }
+      } catch (e) {
+        document.getElementById('batchesContainer').innerHTML = '<div class="alert alert-danger small mb-0">Error loading data: ' + escHtml(e.message) + '</div>';
+      }
+    }
+
+    function populatePromoterDropdowns(staffList) {
+      if (!isMgr) return;
+      var issueSel = document.getElementById('issuePromoterSelect');
+      var filterSel = document.getElementById('filterPromoterSelect');
+      if (issueSel && issueSel.options.length <= 2) {
+        var prev = issueSel.value;
+        var opts = '<option value="">-- Select Promoter --</option>';
+        staffList.forEach(function(s) {
+          opts += '<option value="' + escAttr(s.name) + '">' + escHtml(s.name) + ' (' + escHtml(s.role) + ')</option>';
+        });
+        opts += '<option value="__CUSTOM__">+ Type Custom Promoter Name</option>';
+        issueSel.innerHTML = opts;
+        if (prev) issueSel.value = prev;
+      }
+      if (filterSel && filterSel.options.length <= 1) {
+        var prevF = filterSel.value;
+        var fOpts = '<option value="">All Promoters</option>';
+        staffList.forEach(function(s) {
+          fOpts += '<option value="' + escAttr(s.name) + '">' + escHtml(s.name) + '</option>';
+        });
+        filterSel.innerHTML = fOpts;
+        if (prevF) filterSel.value = prevF;
+      }
+    }
+
+    function renderDashboard(data) {
+      var filterP = isMgr ? String(document.getElementById('filterPromoterSelect').value || '').trim().toLowerCase() : currentName.toLowerCase();
+      var batches = (data.batches || []).filter(function(b) {
+        if (!filterP) return true;
+        return String(b.promoterName || '').trim().toLowerCase() === filterP;
+      });
+      var sales = (data.sales || []).filter(function(s) {
+        if (!filterP) return true;
+        return String(s.promoterName || '').trim().toLowerCase() === filterP;
+      });
+
+      var tIssued = 0, tSold = 0, tRet = 0, tRem = 0, tShort = 0;
+      var tAmt = 0, tCash = 0, tUpi = 0, tPend = 0;
+      var byPromoter = {};
+
+      batches.forEach(function(b) {
+        tIssued += b.issuedQty;
+        tSold += b.soldQty;
+        tRet += b.returnedQty;
+        tRem += b.remainingQty;
+        tShort += b.shortageQty;
+        tAmt += b.totalSaleAmt;
+        tCash += b.cashAmt;
+        tUpi += b.upiAmt;
+        tPend += b.pendingAmt;
+
+        var pk = b.promoterName || 'Staff';
+        if (!byPromoter[pk]) {
+          byPromoter[pk] = { name: pk, issued: 0, sold: 0, returned: 0, remaining: 0, shortage: 0, saleAmt: 0, cashAmt: 0, upiAmt: 0, pendingAmt: 0 };
+        }
+        var p = byPromoter[pk];
+        p.issued += b.issuedQty;
+        p.sold += b.soldQty;
+        p.returned += b.returnedQty;
+        p.remaining += b.remainingQty;
+        p.shortage += b.shortageQty;
+        p.saleAmt += b.totalSaleAmt;
+        p.cashAmt += b.cashAmt;
+        p.upiAmt += b.upiAmt;
+        p.pendingAmt += b.pendingAmt;
+      });
+
+      document.getElementById('sumQtyMain').innerText = tSold + ' / ' + tIssued + ' Sold';
+      document.getElementById('sumQtySub').innerText = 'Liya: ' + tIssued + ' • Becha: ' + tSold + ' • Bacha: ' + tRem;
+      document.getElementById('sumRemainingQty').innerText = tRem + ' pcs';
+      document.getElementById('sumReturnedSub').innerText = 'Wapas: ' + tRet + ' • Short: ' + tShort;
+      document.getElementById('sumSaleAmt').innerText = fmtRs(tAmt);
+      document.getElementById('sumSaleCount').innerText = sales.length + ' Sale Entries';
+      document.getElementById('sumCashUpi').innerText = '💵 ' + fmtRs(tCash) + ' | 📱 ' + fmtRs(tUpi);
+      document.getElementById('sumPendingAmt').innerText = 'Credit/Baaki: ' + fmtRs(tPend);
+
+      // Promoter-wise Rollup (Manager view)
+      var rollupCard = document.getElementById('promoterRollupCard');
+      var rollupBody = document.getElementById('promoterRollupBody');
+      var pKeys = Object.keys(byPromoter);
+      if (isMgr && pKeys.length > 0) {
+        rollupCard.style.display = 'block';
+        rollupBody.innerHTML = '<div class="row g-2">' + pKeys.map(function(k) {
+          var r = byPromoter[k];
+          return '<div class="col-12 col-md-6">' +
+            '<div class="p-2.5 rounded border bg-light">' +
+              '<div class="d-flex justify-content-between align-items-center mb-1">' +
+                '<b class="text-dark">' + escHtml(r.name) + '</b>' +
+                '<span class="badge bg-dark text-warning">' + fmtRs(r.saleAmt) + '</span>' +
+              '</div>' +
+              '<div class="text-muted" style="font-size:11.5px;">Liya: <b>' + r.issued + '</b> → Becha: <b class="text-success">' + r.sold + '</b> → Bacha: <b class="text-primary">' + r.remaining + '</b> → Wapas: <b>' + r.returned + '</b>' + (r.shortage > 0 ? ' • <span class="text-danger fw-bold">Short: ' + r.shortage + '</span>' : '') + '</div>' +
+              '<div class="mt-1" style="font-size:11px;">💵 Cash: <b>' + fmtRs(r.cashAmt) + '</b> | 📱 UPI: <b>' + fmtRs(r.upiAmt) + '</b> | 📝 Credit: <b>' + fmtRs(r.pendingAmt) + '</b></div>' +
+            '</div>' +
+          '</div>';
+        }).join('') + '</div>';
+      } else {
+        rollupCard.style.display = 'none';
+      }
+
+      // Render Batches
+      document.getElementById('batchCountBadge').innerText = batches.length + ' batches';
+      var bEl = document.getElementById('batchesContainer');
+      if (batches.length === 0) {
+        bEl.innerHTML = '<div class="text-center p-4 text-muted small border rounded bg-light">Koi stock batch nahi mila. ' + (isMgr ? 'Upar <b>Issue Stock</b> se morning stock issue karein.' : 'Store Manager jab stock issue karega tab yahan dikhega.') + '</div>';
+      } else {
+        bEl.innerHTML = batches.map(function(b) {
+          var statusCls = b.status === 'CLOSED' ? 'batch-closed' : (b.status === 'SHORTAGE' ? 'batch-shortage' : 'batch-open');
+          var statusBadge = b.status === 'CLOSED'
+            ? '<span class="badge bg-success">✅ Closed &amp; Verified</span>'
+            : (b.status === 'SHORTAGE'
+              ? '<span class="badge bg-danger">⚠️ Shortage (' + b.shortageQty + ')</span>'
+              : '<span class="badge bg-primary">🔵 Active (In Market)</span>');
+
+          var actionBtns = '';
+          if (b.status === 'OPEN') {
+            if (b.remainingQty > 0) {
+              actionBtns += '<button type="button" class="btn btn-sm btn-success fw-bold" onclick="openRecordSaleModal(\'' + escAttr(b.batchId) + '\')"><i class="bi bi-plus-circle"></i> Add Sale</button>';
+            }
+            if (isMgr) {
+              actionBtns += '<button type="button" class="btn btn-sm btn-dark fw-bold" onclick="openCloseBatchModal(\'' + escAttr(b.batchId) + '\')"><i class="bi bi-shield-check text-warning"></i> Close / Return (' + b.remainingQty + ')</button>';
+            }
+          }
+
+          return '<div class="batch-card ' + statusCls + '">' +
+            '<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">' +
+              '<div>' +
+                '<div class="fw-bold text-dark" style="font-size:14px;">' + escHtml(b.productName) + '</div>' +
+                '<div class="text-muted" style="font-size:11px;">' +
+                  '<i class="bi bi-person-badge"></i> <b>' + escHtml(b.promoterName) + '</b> • ' + escHtml(b.date) + ' ' + escHtml(b.time) +
+                  (b.brand ? ' • ' + escHtml(b.brand) : '') + ' • Rate: <b>' + fmtRs(b.rate) + '</b>' +
+                  (b.notes ? '<br><i class="bi bi-pin-angle"></i> ' + escHtml(b.notes) : '') +
+                '</div>' +
+              '</div>' +
+              '<div class="text-end">' + statusBadge + '</div>' +
+            '</div>' +
+            '<div class="d-flex flex-wrap gap-2 mb-2">' +
+              '<span class="qty-pill bg-light border text-dark">Liya: ' + b.issuedQty + '</span>' +
+              '<span class="qty-pill bg-success-subtle text-success border border-success-subtle">Becha: ' + b.soldQty + '</span>' +
+              '<span class="qty-pill bg-primary-subtle text-primary border border-primary-subtle">Bacha: ' + b.remainingQty + '</span>' +
+              '<span class="qty-pill bg-secondary-subtle text-dark border">Wapas: ' + b.returnedQty + '</span>' +
+              (b.shortageQty > 0 ? '<span class="qty-pill bg-danger text-white">Short: ' + b.shortageQty + '</span>' : '') +
+            '</div>' +
+            '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top" style="font-size:12px;">' +
+              '<div>' +
+                '<b>Sale: ' + fmtRs(b.totalSaleAmt) + '</b> <span class="text-muted">(💵 Cash ' + fmtRs(b.cashAmt) + ' • 📱 UPI ' + fmtRs(b.upiAmt) + (b.pendingAmt > 0 ? ' • 📝 Credit ' + fmtRs(b.pendingAmt) : '') + ')</span>' +
+              '</div>' +
+              '<div class="d-flex gap-2">' + actionBtns + '</div>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+
+      // Render Sale Logs
+      document.getElementById('salesCountBadge').innerText = sales.length + ' sales';
+      var sEl = document.getElementById('salesLogsContainer');
+      if (sales.length === 0) {
+        sEl.innerHTML = '<div class="text-center p-3 text-muted small">Selected period me abhi koi sale log nahi hai.</div>';
+      } else {
+        sEl.innerHTML = sales.map(function(s) {
+          var mapBtn = s.mapsUrl
+            ? '<a href="' + escAttr(s.mapsUrl) + '" target="_blank" class="btn btn-xs btn-outline-danger py-0 px-2 fw-bold" style="font-size:11px;"><i class="bi bi-geo-alt-fill"></i> Map</a>'
+            : '<span class="text-muted" style="font-size:10.5px;">No GPS</span>';
+          var payBadge = s.paymentMode === 'UPI' ? 'bg-primary' : (s.paymentMode === 'Cash' ? 'bg-success' : (s.paymentMode === 'Credit' ? 'bg-warning text-dark' : 'bg-dark'));
+          return '<div class="p-2.5 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2" style="font-size:12px;">' +
+            '<div>' +
+              '<div class="fw-bold text-dark">' + escHtml(s.productName) + ' <span class="badge bg-dark">' + s.soldQty + ' pcs</span> <span class="badge ' + payBadge + '">' + escHtml(s.paymentMode) + '</span></div>' +
+              '<div class="text-muted" style="font-size:11px;">' + escHtml(s.promoterName) + ' → <b>' + escHtml(s.customer || 'Walk-in') + '</b>' + (s.phone ? ' (' + escHtml(s.phone) + ')' : '') + ' • ' + escHtml(s.date) + ' ' + escHtml(s.time) + '</div>' +
+            '</div>' +
+            '<div class="text-end d-flex align-items-center gap-2">' +
+              '<div class="fw-bold text-success">' + fmtRs(s.totalAmt) + '</div>' +
+              mapBtn +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+    }
+
+    function openRecordSaleModal(batchId) {
+      if (!cachedDashboard) return;
+      var b = (cachedDashboard.batches || []).find(function(x) { return x.batchId === batchId; });
+      if (!b) return;
+      document.getElementById('saleBatchId').value = b.batchId;
+      document.getElementById('saleMaxQty').value = b.remainingQty;
+      document.getElementById('saleProdTitle').innerText = b.productName;
+      document.getElementById('saleStockMeta').innerText = 'Issued: ' + b.issuedQty + ' | Sold: ' + b.soldQty + ' | Available (Bacha): ' + b.remainingQty + ' pcs';
+      document.getElementById('saleQtyInput').value = 1;
+      document.getElementById('saleQtyInput').max = b.remainingQty;
+      document.getElementById('saleRateInput').value = b.rate || 0;
+      document.getElementById('salePayMode').value = 'Cash';
+      document.getElementById('saleSplitRow').style.display = 'none';
+      document.getElementById('saleCustomerInput').value = '';
+      document.getElementById('salePhoneInput').value = '';
+      document.getElementById('saleNotesInput').value = '';
+      recalcSaleAmounts();
+      fetchSaleGps();
+      new bootstrap.Modal(document.getElementById('recordSaleModal')).show();
+    }
+
+    function recalcSaleAmounts() {
+      var q = parseInt(document.getElementById('saleQtyInput').value, 10) || 0;
+      var r = parseFloat(document.getElementById('saleRateInput').value) || 0;
+      var tot = Math.round(q * r);
+      document.getElementById('saleTotalBillText').innerText = fmtRs(tot);
+      var mode = document.getElementById('salePayMode').value;
+      if (mode === 'Split') {
+        document.getElementById('saleCashInput').value = tot;
+        document.getElementById('saleUpiInput').value = 0;
+        document.getElementById('saleCreditInput').value = 0;
+      }
+    }
+
+    function onSalePayModeChange() {
+      var mode = document.getElementById('salePayMode').value;
+      document.getElementById('saleSplitRow').style.display = (mode === 'Split') ? 'flex' : 'none';
+      recalcSaleAmounts();
+    }
+
+    function fetchSaleGps() {
+      var inp = document.getElementById('saleGpsInput');
+      if (!inp) return;
+      inp.value = 'Fetching GPS...';
+      if (!navigator.geolocation) {
+        inp.value = 'GPS unsupported';
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(function(pos) {
+        lastGpsCoords.lat = pos.coords.latitude.toFixed(6);
+        lastGpsCoords.lng = pos.coords.longitude.toFixed(6);
+        inp.value = lastGpsCoords.lat + ',' + lastGpsCoords.lng + ' (±' + Math.round(pos.coords.accuracy || 0) + 'm)';
+      }, function() {
+        inp.value = 'GPS Permission needed';
+      }, { enableHighAccuracy: true, timeout: 10000 });
+    }
+
+    async function submitPromoterSale() {
+      var batchId = document.getElementById('saleBatchId').value;
+      var maxQ = parseInt(document.getElementById('saleMaxQty').value, 10) || 0;
+      var qty = parseInt(document.getElementById('saleQtyInput').value, 10) || 0;
+      var rate = parseFloat(document.getElementById('saleRateInput').value) || 0;
+      var mode = document.getElementById('salePayMode').value;
+      var customer = document.getElementById('saleCustomerInput').value.trim();
+      if (qty <= 0 || qty > maxQ) {
+        alert('Valid Sold Qty daalein (Max ' + maxQ + ' pcs bache hain).');
+        return;
+      }
+      if (!customer) {
+        alert('Customer / Shop Name daalna zaroori hai!');
+        return;
+      }
+
+      var tot = Math.round(qty * rate);
+      var cashAmt = 0, upiAmt = 0, creditAmt = 0;
+      if (mode === 'Cash') cashAmt = tot;
+      else if (mode === 'UPI') upiAmt = tot;
+      else if (mode === 'Credit') creditAmt = tot;
+      else {
+        cashAmt = parseFloat(document.getElementById('saleCashInput').value) || 0;
+        upiAmt = parseFloat(document.getElementById('saleUpiInput').value) || 0;
+        creditAmt = parseFloat(document.getElementById('saleCreditInput').value) || 0;
+      }
+
+      var btn = document.getElementById('btnSaveSale');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Saving...';
+      try {
+        var res = await callApi('recordPromoterSale', {
+          batchId: batchId,
+          soldQty: qty,
+          rate: rate,
+          paymentMode: mode,
+          cashAmt: cashAmt,
+          upiAmt: upiAmt,
+          creditAmt: creditAmt,
+          customer: customer,
+          phone: document.getElementById('salePhoneInput').value.trim(),
+          lat: lastGpsCoords.lat,
+          lng: lastGpsCoords.lng,
+          notes: document.getElementById('saleNotesInput').value.trim()
+        });
+        bootstrap.Modal.getInstance(document.getElementById('recordSaleModal')).hide();
+        alert('✅ Sale Recorded! Remaining Stock: ' + res.remainingQty + ' pcs');
+        await loadPromoterData(false);
+      } catch (e) {
+        alert('❌ Error: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-check-circle-fill"></i> Save Sale &amp; Update Balance';
+      }
+    }
+
+    function openCloseBatchModal(batchId) {
+      if (!cachedDashboard) return;
+      var b = (cachedDashboard.batches || []).find(function(x) { return x.batchId === batchId; });
+      if (!b) return;
+      document.getElementById('closeBatchId').value = b.batchId;
+      document.getElementById('closeExpectedQty').value = b.remainingQty;
+      document.getElementById('closeReturnedQty').value = b.remainingQty;
+      document.getElementById('closeNotes').value = '';
+      document.getElementById('closeBatchSummaryBox').innerHTML =
+        '<div class="fw-bold text-dark">' + escHtml(b.productName) + ' (' + escHtml(b.promoterName) + ')</div>' +
+        '<div class="small mt-1">Issued: <b>' + b.issuedQty + '</b> | Sold: <b class="text-success">' + b.soldQty + '</b> | Expected Return: <b class="text-primary">' + b.remainingQty + ' pcs</b></div>' +
+        '<div class="small mt-1">Total Sale: <b>' + fmtRs(b.totalSaleAmt) + '</b> (💵 Cash ' + fmtRs(b.cashAmt) + ' | 📱 UPI ' + fmtRs(b.upiAmt) + ' | 📝 Credit ' + fmtRs(b.pendingAmt) + ')</div>';
+      onCloseQtyChange();
+      new bootstrap.Modal(document.getElementById('closeBatchModal')).show();
+    }
+
+    function onCloseQtyChange() {
+      var exp = parseInt(document.getElementById('closeExpectedQty').value, 10) || 0;
+      var ret = parseInt(document.getElementById('closeReturnedQty').value, 10) || 0;
+      var warn = document.getElementById('closeShortageWarn');
+      if (ret < exp) {
+        warn.style.display = 'block';
+        warn.innerText = '⚠️ Shortage Alert: ' + (exp - ret) + ' pcs kam wapas aa rahe hain!';
+      } else {
+        warn.style.display = 'none';
+      }
+    }
+
+    async function submitCloseBatch() {
+      var batchId = document.getElementById('closeBatchId').value;
+      var exp = parseInt(document.getElementById('closeExpectedQty').value, 10) || 0;
+      var ret = parseInt(document.getElementById('closeReturnedQty').value, 10);
+      if (isNaN(ret) || ret < 0 || ret > exp) {
+        alert('Returned qty 0 aur ' + exp + ' ke beech honi chahiye.');
+        return;
+      }
+      var btn = document.getElementById('btnConfirmClose');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Closing...';
+      try {
+        var res = await callApi('closePromoterBatch', {
+          batchId: batchId,
+          returnedQty: ret,
+          verifiedBy: currentName,
+          notes: document.getElementById('closeNotes').value.trim()
+        });
+        bootstrap.Modal.getInstance(document.getElementById('closeBatchModal')).hide();
+        alert(res.shortageQty > 0 ? ('⚠️ Batch Closed with Shortage: ' + res.shortageQty + ' pcs!') : '✅ Batch Closed & Settled Successfully!');
+        await loadPromoterData(false);
+      } catch (e) {
+        alert('❌ Error: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-lock-fill text-warning"></i> Verify Return &amp; Close Hisab';
+      }
+    }
+
+    window.loadPromoterData = loadPromoterData;
+    window.toggleIssuePanel = toggleIssuePanel;
+    window.filterProductPicker = filterProductPicker;
+    window.selectPickedProduct = selectPickedProduct;
+    window.addProductToIssueCart = addProductToIssueCart;
+    window.removeCartItem = removeCartItem;
+    window.onIssuePromoterSelect = onIssuePromoterSelect;
+    window.submitIssueStock = submitIssueStock;
+    window.setPeriodFilter = setPeriodFilter;
+    window.applyClientFilters = applyClientFilters;
+    window.openRecordSaleModal = openRecordSaleModal;
+    window.recalcSaleAmounts = recalcSaleAmounts;
+    window.onSalePayModeChange = onSalePayModeChange;
+    window.fetchSaleGps = fetchSaleGps;
+    window.submitPromoterSale = submitPromoterSale;
+    window.openCloseBatchModal = openCloseBatchModal;
+    window.onCloseQtyChange = onCloseQtyChange;
+    window.submitCloseBatch = submitCloseBatch;
+
+    loadPromoterData(true);
+  </script>
+</body>
+</html>
