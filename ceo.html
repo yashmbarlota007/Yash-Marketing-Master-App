@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="CEO Master">
+  <title>CEO Master App - Yash Marketing</title>
+  <link rel="manifest" href="./ceo-manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./ceo-icon.svg">
+  <link rel="apple-touch-icon" href="./ceo-icon.svg">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    /* ==========================================
+       DESIGN SYSTEM VARIABLES
+       ========================================== */
+    :root {
+      --primary: #0f172a; 
+      --accent: #2563eb; 
+      --accent-hover: #1d4ed8;
+      --bg: #f8fafc; 
+      --surface: #ffffff; 
+      --text: #0f172a; 
+      --text-muted: #64748b;
+      --border: #e2e8f0; 
+      --danger: #ef4444; 
+      --success: #10b981;
+    }
+    
+    * { 
+      box-sizing: border-box; 
+      font-family: 'Inter', sans-serif; 
+      -webkit-tap-highlight-color: transparent; 
+    }
+    
+    body, html { 
+      height: 100%; 
+      margin: 0; 
+      background-color: var(--bg); 
+      overflow: hidden; 
+    }
+    
+    /* ==========================================
+       LOGIN SCREEN UX
+       ========================================== */
+    .login-container { 
+      display: flex; 
+      justify-content: center; 
+      align-items: center; 
+      height: 100vh; 
+      padding: 20px; 
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); 
+    }
+    
+    .login-card { 
+      background: var(--surface); 
+      padding: 40px 30px; 
+      border-radius: 24px; 
+      box-shadow: 0 20px 25px -5px rgba(0,0,0,0.05), 0 10px 10px -5px rgba(0,0,0,0.04); 
+      width: 100%; 
+      max-width: 380px; 
+    }
+    
+    .ceo-badge { display: inline-flex; align-items: center; gap: 6px; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; margin: 0 auto 12px auto; }
+    .login-card h2 { 
+      margin: 0 0 5px 0; 
+      color: var(--primary); 
+      font-weight: 800; 
+      font-size: 24px; 
+      text-align: center; 
+      letter-spacing: -0.5px; 
+    }
+    
+    .login-card p { 
+      margin: 0 0 30px 0; 
+      color: var(--text-muted); 
+      font-size: 14px; 
+      text-align: center; 
+    }
+    
+    .input-group { 
+      margin-bottom: 20px; 
+    }
+    
+    .input-group label { 
+      display: block; 
+      font-size: 12px; 
+      font-weight: 600; 
+      color: var(--text-muted); 
+      text-transform: uppercase; 
+      margin-bottom: 8px; 
+      letter-spacing: 0.5px; 
+    }
+    
+    .input-group input { 
+      width: 100%; 
+      padding: 14px 16px; 
+      border: 2px solid var(--border); 
+      border-radius: 12px; 
+      font-size: 16px; 
+      transition: all 0.2s; 
+      background: #f8fafc; 
+    }
+    
+    .input-group input:focus { 
+      border-color: var(--accent); 
+      background: var(--surface); 
+      outline: none; 
+      box-shadow: 0 0 0 4px rgba(37,99,235,0.1); 
+    }
+    
+    .btn-login { 
+      width: 100%; 
+      padding: 16px; 
+      background: var(--primary); 
+      color: white; 
+      border: none; 
+      border-radius: 12px; 
+      font-size: 16px; 
+      font-weight: 700; 
+      cursor: pointer; 
+      transition: transform 0.1s, background 0.2s; 
+    }
+    
+    .btn-login:active { 
+      transform: scale(0.98); 
+    }
+    
+    .error-msg { 
+      color: var(--danger); 
+      font-size: 13px; 
+      font-weight: 600; 
+      text-align: center; 
+      margin-top: 15px; 
+      display: none; 
+    }
+
+    /* ==========================================
+       PORTAL UX
+       ========================================== */
+    .portal-container { 
+      display: none; 
+      height: 100dvh; 
+      flex-direction: column; 
+      background: var(--bg); 
+      overflow: hidden; 
+    }
+    
+    .app-header { 
+      background: var(--surface); 
+      padding: 15px 20px 10px 20px; 
+      border-bottom: 1px solid var(--border); 
+      z-index: 100; 
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02); 
+    }
+    
+    .header-top { 
+      display: flex; 
+      justify-content: space-between; 
+      align-items: center; 
+      margin-bottom: 15px; 
+    }
+    
+    .user-profile { 
+      display: flex; 
+      align-items: center; 
+      gap: 10px; 
+    }
+    
+    .avatar { 
+      width: 36px; 
+      height: 36px; 
+      background: var(--accent); 
+      color: white; 
+      border-radius: 50%; 
+      display: flex; 
+      justify-content: center; 
+      align-items: center; 
+      font-weight: 700; 
+      font-size: 14px; 
+    }
+    
+    .user-text { 
+      display: flex; 
+      flex-direction: column; 
+    }
+    
+    .user-name { 
+      font-weight: 700; 
+      font-size: 15px; 
+      color: var(--primary); 
+      line-height: 1.2; 
+    }
+    
+    .user-role { 
+      font-size: 11px; 
+      color: var(--text-muted); 
+      font-weight: 600; 
+      text-transform: uppercase; 
+      letter-spacing: 0.5px; 
+    }
+    
+    .btn-direct-open { 
+      background: #eff6ff; 
+      color: var(--accent); 
+      border: 1px solid #bfdbfe; 
+      padding: 7px 12px; 
+      border-radius: 8px; 
+      font-size: 12px; 
+      font-weight: 700; 
+      cursor: pointer; 
+      display: inline-flex; 
+      align-items: center; 
+      gap: 5px; 
+      transition: all 0.2s; 
+    }
+    .btn-direct-open:hover { 
+      background: #dbeafe; 
+      border-color: #93c5fd; 
+    }
+    
+    @media (max-width: 600px) {
+      .header-top { flex-wrap: wrap; gap: 10px; }
+      .btn-direct-open span:last-child { display: none; }
+    }
+    .btn-direct-open:active { 
+      transform: scale(0.96); 
+    }
+    
+    .btn-logout { 
+      background: #fef2f2; 
+      color: var(--danger); 
+      border: none; 
+      padding: 8px 14px; 
+      border-radius: 8px; 
+      font-size: 12px; 
+      font-weight: 700; 
+      cursor: pointer; 
+    }
+
+    /* ==========================================
+       MODERN HORIZONTAL SCROLL NAV
+       ========================================== */
+    .nav-slider { 
+      display: flex; 
+      gap: 10px; 
+      overflow-x: auto; 
+      padding-bottom: 10px; 
+      scroll-behavior: smooth; 
+      -webkit-overflow-scrolling: touch; 
+    }
+    
+    .nav-slider::-webkit-scrollbar { 
+      display: none; 
+    }
+    
+    .app-pill { 
+      white-space: nowrap; 
+      padding: 10px 18px; 
+      background: var(--bg); 
+      color: var(--text-muted); 
+      border: 1px solid var(--border); 
+      border-radius: 20px; 
+      font-size: 13px; 
+      font-weight: 600; 
+      cursor: pointer; 
+      transition: all 0.2s; 
+    }
+    
+    .app-pill.active { 
+      background: var(--primary); 
+      color: white; 
+      border-color: var(--primary); 
+      box-shadow: 0 4px 6px -1px rgba(15,23,42,0.2); 
+    }
+
+    /* ==========================================
+       BACKGROUND LOADING INDICATOR
+       ========================================== */
+    .status-bar { 
+      font-size: 11px; 
+      font-weight: 600; 
+      color: var(--accent); 
+      display: flex; 
+      align-items: center; 
+      gap: 6px; 
+      padding-bottom: 5px; 
+    }
+    
+    .spinner { 
+      width: 12px; 
+      height: 12px; 
+      border: 2px solid rgba(37,99,235,0.3); 
+      border-top-color: var(--accent); 
+      border-radius: 50%; 
+      animation: spin 1s linear infinite; 
+    }
+    
+    @keyframes spin { 
+      to { transform: rotate(360deg); } 
+    }
+
+    /* ==========================================
+       IFRAME CONTAINER
+       ========================================== */
+    #iframesContainer { 
+      flex: 1; 
+      min-height: 0; 
+      position: relative; 
+      width: 100%; 
+      background: var(--bg); 
+    }
+    
+    .app-frame { 
+      width: 100%; 
+      height: 100%; 
+      border: none; 
+      background: white; 
+      position: absolute; 
+      top: 0; 
+      left: 0; 
+      opacity: 0; 
+      pointer-events: none; 
+      transition: opacity 0.3s ease; 
+    }
+    
+    .app-frame.active { 
+      opacity: 1; 
+      pointer-events: auto; 
+      z-index: 10; 
+    }
+
+    /* ==========================================
+       TOAST NOTIFICATION SYSTEM
+       ========================================== */
+    #toastContainer { 
+      position: fixed; 
+      top: 20px; 
+      left: 50%; 
+      transform: translateX(-50%); 
+      z-index: 9999; 
+      display: flex; 
+      flex-direction: column; 
+      gap: 10px; 
+      pointer-events: none; 
+      width: 90%; 
+      max-width: 400px; 
+    }
+    
+    .toast { 
+      background: var(--primary); 
+      color: white; 
+      padding: 14px 20px; 
+      border-radius: 12px; 
+      box-shadow: 0 15px 25px -5px rgba(0,0,0,0.2); 
+      display: flex; 
+      flex-direction: column; 
+      animation: slideDown 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; 
+      pointer-events: auto; 
+      border: 1px solid rgba(255,255,255,0.1); 
+    }
+    
+    .toast-title { 
+      font-size: 11px; 
+      font-weight: 800; 
+      color: var(--accent); 
+      text-transform: uppercase; 
+      letter-spacing: 1px; 
+      margin-bottom: 4px; 
+    }
+    
+    .toast-msg { 
+      font-size: 13px; 
+      font-weight: 500; 
+      line-height: 1.4; 
+    }
+    
+    @keyframes slideDown { 
+      from { transform: translateY(-150%); opacity: 0; } 
+      to { transform: translateY(0); opacity: 1; } 
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOAST NOTIFICATION AREA -->
+  <div id="toastContainer"></div>
+
+  <!-- CEO LOGIN SCREEN -->
+  <div id="loginScreen" class="login-container">
+    <div class="login-card">
+      <div style="text-align:center;">
+        <span class="ceo-badge">&#128081; CEO Executive Portal</span>
+      </div>
+      <h2>CEO Master App</h2>
+      <p>Yash Marketing &bull; Unified Command OS</p>
+      <div class="input-group">
+        <label>CEO Employee ID</label>
+        <input type="text" id="username" placeholder="e.g. YM001" autocomplete="off" onkeydown="if(event.key === 'Enter') document.getElementById('password').focus()">
+      </div>
+      <div class="input-group">
+        <label>Password</label>
+        <input type="password" id="password" placeholder="Enter PIN" onkeydown="if(event.key === 'Enter') executeLogin()">
+      </div>
+      <button id="loginBtn" class="btn-login" onclick="executeLogin()">Secure CEO Login</button>
+      <div id="loginError" class="error-msg"></div>
+    </div>
+  </div>
+
+  <!-- CEO MASTER PORTAL -->
+    <!-- SALES STAFF LIVE TRACKER MODAL -->
+  <div id="salesTrackerModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.7); backdrop-filter:blur(6px); z-index:2000; justify-content:center; align-items:center; padding:15px; box-sizing:border-box;">
+    <div style="background:#ffffff; width:100%; max-width:650px; border-radius:18px; box-shadow:0 25px 50px -12px rgba(0,0,0,0.25); border:1px solid #e2e8f0; overflow:hidden; display:flex; flex-direction:column; max-height:90vh;">
+      <div style="padding:16px 20px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;">
+        <div>
+          <h3 style="margin:0; font-size:17px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:8px;">
+            <span>&#128205;</span> Sales Staff Live GPS Tracking
+          </h3>
+          <p style="margin:2px 0 0 0; font-size:12px; color:#64748b;">Real-time Field Executive positions & Google Maps sync</p>
+        </div>
+        <button onclick="closeSalesTrackerModal()" style="background:none; border:none; font-size:24px; color:#94a3b8; cursor:pointer; line-height:1;">&times;</button>
+      </div>
+
+      <div style="padding:16px 20px; overflow-y:auto; flex-grow:1;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <span style="font-size:12px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.5px;">Active Field Executives</span>
+          <button onclick="refreshSalesTrackingData()" style="background:#f1f5f9; border:1px solid #cbd5e1; color:#334155; padding:5px 10px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer; display:flex; align-items:center; gap:4px;">
+            &#128260; Refresh
+          </button>
+        </div>
+
+        <div id="salesStaffListContainer" style="display:flex; flex-direction:column; gap:10px;">
+          <div style="text-align:center; padding:30px 10px; color:#94a3b8; font-size:13px;">
+            Loading active field locations...
+          </div>
+        </div>
+      </div>
+
+      <div style="padding:12px 20px; border-top:1px solid #e2e8f0; background:#f8fafc; display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:11px; color:#64748b;">Office Base: 19.088889, 74.733667</span>
+        <button onclick="closeSalesTrackerModal()" style="background:#0f172a; color:#fff; border:none; padding:8px 16px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="portalScreen" class="portal-container">
+    <div class="app-header">
+      <div class="header-top">
+        <div class="user-profile">
+          <div class="avatar" id="userInitial">Y</div>
+          <div class="user-text">
+            <span class="user-name" id="welcomeUser">Loading...</span>
+            <span class="user-role" id="welcomeRole">Staff</span>
+            <span id="salesGpsBadge" style="display:none; font-size:10px; color:#10b981; font-weight:700; align-items:center; gap:4px; margin-top:2px;">
+              <span style="display:inline-block; width:6px; height:6px; background:#10b981; border-radius:50%; box-shadow:0 0 8px #10b981;"></span>
+              &#128205; Field GPS: Active
+            </span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <button id="btnOpenSalesTracker" onclick="openSalesTrackerModal()" style="display:none; background:#ecfdf5; border:1px solid #10b981; color:#047857; padding:7px 12px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer; align-items:center; gap:5px;">
+            &#128205; Track Sales Staff
+          </button>
+          <button id="btnOpenDirectTab" onclick="openCurrentAppInDirectTab()" class="btn-direct-open" title="Open active app directly in full browser window">
+            <span>↗️</span> <span>Open Direct</span>
+          </button>
+          <button onclick="logout()" class="btn-logout">Logout</button>
+        </div>
+      </div>
+      
+      <div class="status-bar" id="loadingStatus">
+        <div class="spinner"></div> <span id="loadingText">Booting sub-systems in background...</span>
+      </div>
+
+      <div class="nav-slider" id="appButtonsContainer"></div>
+    </div>
+    
+    <div id="directActionBar" style="background:#eff6ff; border-bottom:1px solid #bfdbfe; padding:6px 14px; font-size:12px; color:#1e40af; display:flex; justify-content:space-between; align-items:center; z-index:90;">
+      <span style="display:flex; align-items:center; gap:6px; font-weight:600;">
+        <span>⚡</span> <span>Google error ya blank screen aa raha hai?</span>
+      </span>
+      <button onclick="openCurrentAppInDirectTab()" style="background:#2563eb; color:#ffffff; border:none; padding:5px 12px; border-radius:6px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:4px; box-shadow:0 1px 3px rgba(37,99,235,0.25); white-space:nowrap;">
+        <span>↗️</span> <span>Direct Tab me kholein</span>
+      </button>
+    </div>
+    <div id="iframesContainer"></div>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbwZO9fZ5HT91iDruilFmavDYigdga0d6D88tXAyL0ySJMl01nu-zyneiHTq7MmrXZDG/exec";
+
+    // ==========================================
+    // CEO MASTER APP - DEDICATED APPS CONFIG
+    // ==========================================
+    const ceoAppsConfig = [
+      { name: "Tasks", url: "./tasks.html?v=195" },
+      { name: "Attendance", url: "https://script.google.com/macros/s/AKfycbxqR-0ALaYJJH8B5JjNd62sOtXEvMs6yL2QgFJbTRT2L8R-my0RC8WuYDUj3Z04NpXatg/exec" },
+      { name: "Promoter Stock", url: "./promoter-stock.html?v=148" },
+      { name: "Orders", url: "https://yash-marketing-backend-app.vercel.app/" },
+      { name: "Delivered & Pay", url: "./delivery.html" },
+      { name: "Help Ticket", url: "https://yashmbarlota007.github.io/replacement/" },
+      { name: "Dealer", url: "https://yash-marketing-app.vercel.app/" },
+      { name: "CRM", url: "https://script.google.com/macros/s/AKfycbx4XydiyPajkOrOJInNy3rCUM1TidmAHiwOq5NsZdtaQBzuYsn1VNswPf9Uzm3nfIIWiA/exec" },
+      { name: "Market", url: "https://script.google.com/macros/s/AKfycbxEqsfxcoZR0lp6X4TFfmZNgTwV1NL1bU7T5nUzL6CeraBSWgtbdBAMXBtigRSDy4nj/exec?v=148" },
+      { name: "Audit OS", url: "https://yash-marketing-stock-audit.vercel.app/" },
+      { name: "Box Inward", url: "./box-inward.html" },
+      { name: "Quality Check", url: "https://script.google.com/macros/s/AKfycbxkQHQ4JlpGpzOLUH9ByfotxJeBqbQwK6IG2sZyRy8TLeFEACO7NGNPvaumqhx_lTEpuw/exec" },
+      { name: "Dashboard", url: "https://script.google.com/macros/s/AKfycby6CtuSUO3o47MUlbMtYWoXOlZ06DH3EvUNSCSrqQdfNlfj1Snx-9IZ8RK1fNRR5lfrug/exec" },
+      { name: "Dealer App User", url: "https://yashmbarlota007.github.io/Dealer-Performance-Insights/#overview" },
+      { name: "Website", url: "./website.html" }
+    ];
+
+    let loggedInUser = { empId: "", role: "", pass: "", name: "" };
+    let currentActiveAppUrl = "";
+    let currentActiveAppName = "";
+
+    function isAuthorizedCeoRole(role) {
+      const upper = (role || "").toString().trim().toUpperCase();
+      return upper === "CEO" || upper === "OWNER" || upper === "OWNER 2";
+    }
+
+    function openCurrentAppInDirectTab() {
+      if (currentActiveAppUrl) {
+        window.open(currentActiveAppUrl, "_blank");
+      } else {
+        const activeFrame = document.querySelector(".app-frame.active");
+        if (activeFrame && (activeFrame.dataset.src || activeFrame.src)) {
+          window.open(activeFrame.dataset.src || activeFrame.src, "_blank");
+        } else {
+          showNotification("Notice", "Koi app active nahi hai.");
+        }
+      }
+    }
+
+    window.onload = function() {
+      const cachedId = localStorage.getItem('ym_ceo_id');
+      let cachedRole = localStorage.getItem('ym_ceo_role');
+      const cachedName = localStorage.getItem('ym_ceo_name');
+
+      if (cachedId && cachedRole && cachedName && isAuthorizedCeoRole(cachedRole)) {
+        if (cachedRole.toUpperCase() === 'OWNER') {
+          cachedRole = 'CEO';
+          localStorage.setItem('ym_ceo_role', 'CEO');
+        }
+        loggedInUser.empId = cachedId;
+        loggedInUser.role = cachedRole;
+        loggedInUser.name = cachedName;
+
+        localStorage.setItem('ym_master_id', cachedId);
+        localStorage.setItem('ym_master_role', cachedRole);
+        localStorage.setItem('ym_master_name', cachedName);
+
+        document.getElementById("welcomeUser").innerText = cachedName;
+        document.getElementById("welcomeRole").innerText = cachedRole + " Portal";
+        document.getElementById("userInitial").innerText = cachedName.charAt(0).toUpperCase();
+
+        buildPortalEngine(cachedRole);
+      } else if (cachedRole && !isAuthorizedCeoRole(cachedRole)) {
+        localStorage.removeItem('ym_ceo_id');
+        localStorage.removeItem('ym_ceo_role');
+        localStorage.removeItem('ym_ceo_name');
+      }
+    };
+
+    function showNotification(title, message) {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      toast.className = "toast";
+      toast.innerHTML = '<span class="toast-title">' + title + '</span><span class="toast-msg">' + message + '</span>';
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 5000);
+    }
+
+    async function requestSystemPermissions() {
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          () => {},
+          (error) => {
+            console.warn("GPS Location access denied.", error);
+            showNotification("Permission Required", "Please allow Location access in your browser settings.");
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      }
+      try {
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+          stream.getTracks().forEach(track => track.stop());
+        }
+      } catch (err) {}
+    }
+
+    async function executeLogin() {
+      const id = document.getElementById("username").value.trim();
+      const pass = document.getElementById("password").value.trim();
+      const btn = document.getElementById("loginBtn");
+      const errorBox = document.getElementById("loginError");
+
+      if (!id || !pass) {
+        errorBox.innerText = "Please enter CEO Employee ID and PIN.";
+        errorBox.style.display = "block";
+        return;
+      }
+
+      errorBox.style.display = "none";
+      btn.innerText = "Authenticating...";
+      btn.style.opacity = "0.7";
+      btn.disabled = true;
+
+      try {
+        const response = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: "login", empId: id, password: pass })
+        });
+        const result = await response.json();
+
+        if (result.success) {
+          if (!isAuthorizedCeoRole(result.role)) {
+            errorBox.innerText = "Access Denied: Yeh portal sirf CEO ke liye hai.";
+            errorBox.style.display = "block";
+            btn.innerText = "Secure CEO Login";
+            btn.style.opacity = "1";
+            btn.disabled = false;
+            return;
+          }
+
+          const uName = result.username || result.name || id;
+          const displayRole = (result.role && result.role.toUpperCase() === 'OWNER') ? 'CEO' : result.role;
+          loggedInUser.empId = result.empId || id;
+          loggedInUser.role = displayRole;
+          loggedInUser.pass = pass;
+          loggedInUser.name = uName;
+
+          localStorage.setItem('ym_ceo_id', loggedInUser.empId);
+          localStorage.setItem('ym_ceo_role', displayRole);
+          localStorage.setItem('ym_ceo_name', uName);
+          localStorage.setItem('ym_master_id', loggedInUser.empId);
+          localStorage.setItem('ym_master_role', displayRole);
+          localStorage.setItem('ym_master_name', uName);
+
+          document.getElementById("welcomeUser").innerText = uName;
+          document.getElementById("welcomeRole").innerText = displayRole + " Portal";
+          document.getElementById("userInitial").innerText = uName.charAt(0).toUpperCase();
+
+          buildPortalEngine(displayRole);
+        } else {
+          errorBox.innerText = result.message || "Invalid Employee ID or PIN.";
+          errorBox.style.display = "block";
+          btn.innerText = "Secure CEO Login";
+          btn.style.opacity = "1";
+          btn.disabled = false;
+        }
+      } catch (e) {
+        errorBox.innerText = (e && e.name === "TypeError" && e.message.includes("fetch")) ? "Network Error. Check connection." : (e && e.message ? e.message : "Network Error. Check connection.");
+        errorBox.style.display = "block";
+        btn.innerText = "Secure CEO Login";
+        btn.style.opacity = "1";
+        btn.disabled = false;
+      }
+    }
+
+    function buildPortalEngine(role) {
+      document.getElementById("loginScreen").style.display = "none";
+      document.getElementById("portalScreen").style.display = "flex";
+      requestSystemPermissions();
+
+      const btnTrack = document.getElementById("btnOpenSalesTracker");
+      if (btnTrack) btnTrack.style.display = "inline-flex";
+
+      const btnContainer = document.getElementById("appButtonsContainer");
+      const iframeContainer = document.getElementById("iframesContainer");
+      btnContainer.innerHTML = "";
+      iframeContainer.innerHTML = "";
+
+      const allowedApps = ceoAppsConfig;
+      document.getElementById("loadingStatus").style.display = "none";
+      if (allowedApps.length === 0) {
+        alert("No applications configured in CEO Master App.");
+        return;
+      }
+
+      let savedTabIndex = parseInt(localStorage.getItem('ym_ceo_active_app') || "0", 10);
+      if (isNaN(savedTabIndex) || savedTabIndex < 0 || savedTabIndex >= allowedApps.length) {
+        savedTabIndex = 0;
+      }
+
+      allowedApps.forEach((app, index) => {
+        const separator = app.url.includes("?") ? "&" : "?";
+        const targetRole = (loggedInUser.role && loggedInUser.role.toUpperCase() === "OWNER") ? "CEO" : (loggedInUser.role || "CEO");
+        const userName = loggedInUser.name || localStorage.getItem('ym_ceo_name') || "";
+        const secureUrl = app.url + separator + "empId=" + encodeURIComponent(loggedInUser.empId) + "&role=" + encodeURIComponent(targetRole) + "&name=" + encodeURIComponent(userName);
+
+        const isActiveApp = (index === savedTabIndex);
+        const btn = document.createElement("div");
+        btn.className = "app-pill " + (isActiveApp ? "active" : "");
+        btn.innerText = app.name;
+
+        const frame = document.createElement("iframe");
+        frame.id = "frame_app_" + index;
+        frame.className = "app-frame " + (isActiveApp ? "active" : "");
+        frame.setAttribute("allow", "camera *; geolocation *; microphone *; clipboard-read; clipboard-write; autoplay *; fullscreen *; encrypted-media *");
+        frame.dataset.src = secureUrl;
+
+        if (isActiveApp) {
+          frame.src = secureUrl;
+          currentActiveAppUrl = secureUrl;
+          currentActiveAppName = app.name;
+        }
+        iframeContainer.appendChild(frame);
+
+        btn.onclick = function() {
+          currentActiveAppUrl = secureUrl;
+          currentActiveAppName = app.name;
+          localStorage.setItem('ym_ceo_active_app', String(index));
+
+          document.querySelectorAll(".app-pill").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+
+          document.querySelectorAll(".app-frame").forEach(f => f.classList.remove("active"));
+          const targetFrame = document.getElementById("frame_app_" + index);
+          targetFrame.classList.add("active");
+
+          if (!targetFrame.src) {
+            targetFrame.src = targetFrame.dataset.src;
+            showNotification("Loading", "Starting " + app.name + "...");
+          }
+          btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        };
+
+        btnContainer.appendChild(btn);
+      });
+
+      setTimeout(() => {
+        document.querySelectorAll(".app-frame").forEach(frame => {
+          if (!frame.src && frame.dataset.src) {
+            frame.src = frame.dataset.src;
+          }
+        });
+      }, 4000);
+    }
+
+    function logout() {
+      localStorage.removeItem('ym_ceo_id');
+      localStorage.removeItem('ym_ceo_role');
+      localStorage.removeItem('ym_ceo_name');
+      localStorage.removeItem('ym_ceo_active_app');
+      location.reload();
+    }
+
+    function openSalesTrackerModal() {
+      const modal = document.getElementById("salesTrackerModal");
+      if (modal) modal.style.display = "flex";
+      refreshSalesTrackingData();
+    }
+
+    function closeSalesTrackerModal() {
+      const modal = document.getElementById("salesTrackerModal");
+      if (modal) modal.style.display = "none";
+    }
+
+    function refreshSalesTrackingData() {
+      const container = document.getElementById("salesStaffListContainer");
+      if (!container) return;
+      container.innerHTML = '<div style="text-align:center; padding:20px; color:#64748b;">&#128225; Scanning active field signals...</div>';
+      let registry = {};
+      try { registry = JSON.parse(localStorage.getItem("ym_sales_tracking_registry") || "{}"); } catch (e) {}
+      const staffList = Object.values(registry);
+      if (staffList.length === 0) {
+        container.innerHTML = '<div style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:12px; padding:25px; text-align:center;"><p style="font-size:24px; margin:0 0 8px 0;">&#128205;</p><p style="font-weight:700; color:#0f172a; margin:0 0 4px 0;">No Live Sales Staff Signals Yet</p><p style="font-size:12px; color:#64748b; margin:0;">Sales staff jaise hi Master App me login karenge, unka live location yahan dikhna shuru ho jayega.</p></div>';
+        return;
+      }
+      let out = "";
+      staffList.forEach(staff => {
+        const d = new Date(staff.time);
+        const mins = Math.max(0, Math.round((new Date() - d) / 60000));
+        const timeText = mins === 0 ? "Just now" : (mins + " min ago");
+        const isOnline = mins < 5;
+        out += '<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">'
+          + '<div><div style="display:flex; align-items:center; gap:8px;">'
+          + '<span style="font-weight:800; color:#0f172a; font-size:14px;">' + staff.name + '</span>'
+          + '<span style="font-size:10px; background:#e2e8f0; color:#475569; padding:2px 6px; border-radius:4px; font-weight:700;">' + staff.empId + '</span>'
+          + '<span style="font-size:10px; background:' + (isOnline ? '#dcfce7' : '#f1f5f9') + '; color:' + (isOnline ? '#15803d' : '#64748b') + '; padding:2px 6px; border-radius:4px; font-weight:700;">' + (isOnline ? 'LIVE' : 'OFFLINE') + '</span>'
+          + '</div><div style="font-size:12px; color:#64748b; margin-top:4px; display:flex; gap:12px; flex-wrap:wrap;">'
+          + '<span>&#128205; Lat: ' + staff.lat.toFixed(5) + ', Lng: ' + staff.lng.toFixed(5) + '</span>'
+          + '<span>&#128207; <strong>' + staff.distKm + ' km</strong> from Office</span>'
+          + '<span>&#9201;&#65039; ' + timeText + '</span>'
+          + '</div></div><div>'
+          + '<a href="' + staff.mapsUrl + '" target="_blank" style="display:inline-flex; align-items:center; gap:6px; background:#2563eb; color:#ffffff; padding:8px 14px; border-radius:8px; font-size:12px; font-weight:700; text-decoration:none;">Open Google Maps</a>'
+          + '</div></div>';
+      });
+      container.innerHTML = out;
+    }
+  </script>
+</body>
+</html>

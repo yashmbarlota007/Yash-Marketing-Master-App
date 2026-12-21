@@ -1,0 +1,19 @@
+{
+  "name": "CEO Master App - Yash Marketing",
+  "short_name": "CEO Master",
+  "description": "Exclusive CEO Command Portal for Yash Marketing",
+  "start_url": "/ceo.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/ceo-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
