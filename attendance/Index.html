@@ -233,7 +233,8 @@
   <!-- Punch View -->
   <div id="punchView" class="container">
     <h2>Attendance Action</h2>
-    <p style="margin-bottom: 20px;">Identity verification snapshot mandatory.</p>
+    <p style="margin-bottom: 10px;">Identity verification snapshot mandatory.</p>
+    <div id="assignedPunchLocationBadge" style="display:none; background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; padding:8px 12px; border-radius:10px; font-size:12px; font-weight:600; margin-bottom:14px;"></div>
     <select id="attendanceLogType" onchange="handlePunchTypeChange()">
       <option value="Punch In">Punch In (Shift Start)</option>
       <option value="Punch Out">Punch Out (Shift End)</option>
@@ -334,6 +335,39 @@
     const portalRole = "<?= typeof role !== 'undefined' ? role : '' ?>";
 
     const GEOFENCE_RADIUS_METERS = 50;
+    const SHOP_LOCATIONS = {
+      MAIN_OFFICE: {
+        label: "Main Office",
+        lat: 19.088889,
+        lon: 74.733667,
+        radiusMeters: 50
+      },
+      SAVEDI_SHOP: {
+        label: "Shop No.42, Professor Chowk (Savedi)",
+        lat: 19.118379592895508,
+        lon: 74.734619140625,
+        radiusMeters: 50
+      }
+    };
+    const STAFF_GEOFENCE_MAP = {
+      "YM015": "SAVEDI_SHOP"
+    };
+
+    function getAssignedGeofence(empId) {
+      const idUpper = (empId || "").toString().trim().toUpperCase();
+      const locKey = STAFF_GEOFENCE_MAP[idUpper] || "MAIN_OFFICE";
+      return SHOP_LOCATIONS[locKey];
+    }
+
+    function computeRadialDistanceMeters(lat1, lon1, lat2, lon2) {
+      const EARTH_RADIUS = 6371e3;
+      const dLat = (lat1 - lat2) * Math.PI / 180;
+      const dLon = (lon1 - lon2) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat2 * Math.PI / 180) * Math.cos(lat1 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return EARTH_RADIUS * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
     let currentEmpId = ""; let currentUserRole = ""; let finalBase64Image = "";
     let currentGlobalPayrollData = []; 
     window.currentUserDailyLogs = []; 
@@ -549,6 +583,12 @@
           compileCloudDocumentsVaultList(response.uploadedDocs);
           renderMandatoryDocsComplianceUI(response.docCompliance);
           
+          let assignedLoc = getAssignedGeofence(id);
+          const locBadge = document.getElementById('assignedPunchLocationBadge');
+          if (locBadge) {
+            locBadge.style.display = 'block';
+            locBadge.innerHTML = `📍 <b>Punch Location:</b> ${assignedLoc.label} (${assignedLoc.radiusMeters}m radius)`;
+          }
           let roleUp = (currentUserRole || "").toString().trim().toUpperCase();
           if (roleUp !== "SALES BOY" && !roleUp.includes("SALES") && roleUp !== "OWNER" && roleUp !== "CEO") {
             startGeofenceMonitor();
@@ -769,17 +809,9 @@
         function(position) {
           capturedLatitude = position.coords.latitude; 
           capturedLongitude = position.coords.longitude;
-          const EARTH_RADIUS = 6371e3;
           
-          const OFFICE_LAT = 19.088889; 
-          const OFFICE_LON = 74.733667; 
-          
-          const dLat = (capturedLatitude - OFFICE_LAT) * Math.PI / 180; 
-          const dLon = (capturedLongitude - OFFICE_LON) * Math.PI / 180;
-          const a = Math.sin(dLat/2) * Math.sin(dLat/2) + 
-                    Math.cos(OFFICE_LAT * Math.PI / 180) * Math.cos(capturedLatitude * Math.PI / 180) * 
-                    Math.sin(dLon/2) * Math.sin(dLon/2);
-          const computedRadialDistanceMeters = EARTH_RADIUS * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
+          const assignedShop = getAssignedGeofence(currentEmpId);
+          const computedRadialDistanceMeters = computeRadialDistanceMeters(capturedLatitude, capturedLongitude, assignedShop.lat, assignedShop.lon);
           
           const selectedType = document.getElementById('attendanceLogType').value;
           const isBreakPunch = selectedType.includes("Break");
@@ -792,17 +824,17 @@
             consoleMsg.innerText = `Roaming Verification Active (${currentUserRole}). Tap below to open camera.`;
             document.getElementById('btnVerifyGPS').style.display = 'none';
             document.getElementById('btnOpenCamera').style.display = 'block';
-          } else if (computedRadialDistanceMeters <= GEOFENCE_RADIUS_METERS) {
+          } else if (computedRadialDistanceMeters <= assignedShop.radiusMeters) {
             consoleMsg.style.color = "var(--success)"; 
-            consoleMsg.innerText = `GPS Perimeter Match (${Math.round(computedRadialDistanceMeters)}m <= 50m). Tap below to open camera.`;
+            consoleMsg.innerText = `GPS Perimeter Match — ${assignedShop.label} (${Math.round(computedRadialDistanceMeters)}m <= ${assignedShop.radiusMeters}m). Tap below to open camera.`;
             document.getElementById('btnVerifyGPS').style.display = 'none';
             document.getElementById('btnOpenCamera').style.display = 'block';
           } else {
             consoleMsg.style.color = "var(--danger)"; 
             if (isBreakPunch) {
-              consoleMsg.innerText = `Access Denied: Short Break punch sirf office ke 50m radius ke andar se hi allow hai (${Math.round(computedRadialDistanceMeters)}m door hain).`;
+              consoleMsg.innerText = `Access Denied: Short Break punch sirf ${assignedShop.label} ke ${assignedShop.radiusMeters}m radius ke andar se hi allow hai (${Math.round(computedRadialDistanceMeters)}m door hain).`;
             } else {
-              consoleMsg.innerText = `Access Denied: Geofence perimeter breach (${Math.round(computedRadialDistanceMeters)}m distance offset from office).`;
+              consoleMsg.innerText = `Access Denied: ${assignedShop.label} ke ${assignedShop.radiusMeters}m radius se ${Math.round(computedRadialDistanceMeters)}m door hain. Sirf assigned location se hi punch allow hai.`;
             }
           }
         },
@@ -1558,23 +1590,15 @@
       if (!navigator.geolocation) return;
       if (geofenceWatchId || geofenceIntervalId) return;
 
-      const OFFICE_LAT = 19.088889;
-      const OFFICE_LON = 74.733667;
-      const GEOFENCE_RADIUS_METERS = 50;
-
       function checkPosition(pos) {
         if (!currentEmpId) return;
         let rUpper = (currentUserRole || "").toString().trim().toUpperCase();
         if (rUpper === "SALES BOY" || rUpper.includes("SALES") || rUpper === "OWNER" || rUpper === "CEO") return;
 
+        const assignedShop = getAssignedGeofence(currentEmpId);
         const lat = pos.coords.latitude;
         const lon = pos.coords.longitude;
-        const dLat = (lat - OFFICE_LAT) * Math.PI / 180;
-        const dLon = (lon - OFFICE_LON) * Math.PI / 180;
-        const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-                  Math.cos(OFFICE_LAT * Math.PI / 180) * Math.cos(lat * Math.PI / 180) *
-                  Math.sin(dLon/2) * Math.sin(dLon/2);
-        const distMeters = 6371e3 * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
+        const distMeters = computeRadialDistanceMeters(lat, lon, assignedShop.lat, assignedShop.lon);
 
         const exitKey = "ym_out_of_office_exit_" + currentEmpId;
         const distKey = "ym_out_of_office_dist_" + currentEmpId;
@@ -1584,7 +1608,7 @@
 
         let banner = document.getElementById("geofenceAlertBanner");
 
-        if (distMeters > GEOFENCE_RADIUS_METERS) {
+        if (distMeters > assignedShop.radiusMeters) {
           if (!exitTimeStr) {
             exitTimeStr = new Date().toISOString();
             localStorage.setItem(exitKey, exitTimeStr);
@@ -1601,7 +1625,7 @@
             banner.style.background = "#eff6ff";
             banner.style.borderColor = "#bfdbfe";
             banner.style.color = "#1e40af";
-            banner.innerHTML = `ℹ️ <b>Office Geofence Notice:</b> Aap office ke 50m radius se bahar hain (${Math.round(distMeters)}m door). Break par jaane ke liye <b>Short Break (Out)</b> aur wapas aane par <b>Short Break (In)</b> punch karein.`;
+            banner.innerHTML = `ℹ️ <b>Geofence Notice:</b> Aap ${assignedShop.label} ke ${assignedShop.radiusMeters}m radius se bahar hain (${Math.round(distMeters)}m door). Break par jaane ke liye <b>Short Break (Out)</b> aur wapas aane par <b>Short Break (In)</b> punch karein.`;
           }
         } else {
           // Returned within 50m of office
