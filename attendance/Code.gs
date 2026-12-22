@@ -943,18 +943,75 @@ function authenticateUser(empId, pass, targetMonthStr) {
 }
 
 // 3. TRANSACTION LOG ATTENDANCE RECORD
+
+const SERVER_SHOP_LOCATIONS = {
+  MAIN_OFFICE: {
+    label: "Main Office",
+    lat: 19.088889,
+    lon: 74.733667,
+    radiusMeters: 50
+  },
+  SAVEDI_SHOP: {
+    label: "Shop No.42, Professor Chowk (Savedi)",
+    lat: 19.118379592895508,
+    lon: 74.734619140625,
+    radiusMeters: 50
+  }
+};
+
+const SERVER_STAFF_GEOFENCE_MAP = {
+  "YM015": "SAVEDI_SHOP"
+};
+
+function getAssignedGeofenceServer(empId) {
+  const idUpper = (empId || "").toString().trim().toUpperCase();
+  const key = SERVER_STAFF_GEOFENCE_MAP[idUpper] || "MAIN_OFFICE";
+  return SERVER_SHOP_LOCATIONS[key];
+}
+
+function computeDistanceMetersServer(lat1, lon1, lat2, lon2) {
+  const R = 6371e3;
+  const dLat = (lat1 - lat2) * Math.PI / 180;
+  const dLon = (lon1 - lon2) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat2 * Math.PI / 180) * Math.cos(lat1 * Math.PI / 180) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
 function processPunch(empId, type, location, imgBase64) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let empName = "Unknown";
+    let empRole = "Staff";
     const staffSheet = ss.getSheetByName("Staff Master") || ss.getSheetByName("Staff_Master");
     if(staffSheet) {
       const staffData = staffSheet.getDataRange().getValues();
       let idCol = staffData[0].findIndex(h => h.toString().trim() === "Employee ID"); if(idCol === -1) idCol = 0;
       let nameCol = staffData[0].findIndex(h => h.toString().trim() === "Name"); if(nameCol === -1) nameCol = 1;
+      let roleCol = staffData[0].findIndex(h => h.toString().trim() === "Role"); if(roleCol === -1) roleCol = 5;
       for(let i=1; i<staffData.length; i++){
         if(staffData[i][idCol].toString().trim().toUpperCase() === empId.toString().trim().toUpperCase()){
-          empName = staffData[i][nameCol]; break;
+          empName = staffData[i][nameCol];
+          empRole = staffData[i][roleCol] ? staffData[i][roleCol].toString().trim() : "Staff";
+          break;
+        }
+      }
+    }
+
+    // SERVER-SIDE ASSIGNED SHOP GEOFENCE ENFORCEMENT
+    let roleUpper = empRole.toString().trim().toUpperCase();
+    let isRoaming = (roleUpper === "OWNER" || roleUpper === "CEO" || roleUpper === "SALES BOY");
+    let isBreak = (type || "").toString().includes("Break");
+    if ((!isRoaming || isBreak) && location && location.toString().indexOf(",") !== -1) {
+      let locParts = location.toString().split(",");
+      let pLat = parseFloat(locParts[0]);
+      let pLon = parseFloat(locParts[1]);
+      if (!isNaN(pLat) && !isNaN(pLon)) {
+        let assignedShop = getAssignedGeofenceServer(empId);
+        let distM = computeDistanceMetersServer(pLat, pLon, assignedShop.lat, assignedShop.lon);
+        if (distM > assignedShop.radiusMeters) {
+          return `🚫 Punch Blocked! Aap ${assignedShop.label} ke ${assignedShop.radiusMeters}m radius se ${Math.round(distM)}m door hain. Sirf assigned shop location se hi punch allow hai.`;
         }
       }
     }
