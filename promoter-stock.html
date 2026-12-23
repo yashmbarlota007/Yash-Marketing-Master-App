@@ -465,14 +465,16 @@
           var name = String(row['Product Name'] || row['ProductName'] || row['Model'] || '').trim();
           var code = String(row['ItemCode'] || row['Code'] || ('P' + idx)).trim();
           var brand = String(row['Brand'] || 'Other').trim();
+          var stock = parseInt(String(row['Stock'] || '0').replace(/[^0-9.-]/g, ''), 10) || 0;
           var mrp = parseFloat(String(row['MRP'] || '0').replace(/[^0-9.]/g, '')) || 0;
-          var rate = parseFloat(String(row['DealerPrice'] || row['Dealer Price'] || row['Rate'] || mrp || '0').replace(/[^0-9.]/g, '')) || mrp;
+          var dealerRate = parseFloat(String(row['DealerPrice'] || row['Dealer Price'] || row['Rate'] || '0').replace(/[^0-9.]/g, '')) || 0;
+          var rate = dealerRate > 0 ? dealerRate : mrp;
           var img = String(row['ImageURL'] || '').trim();
-          var item = { code: code, brand: brand, name: name, category: String(row['Category'] || '').trim(), mrp: mrp, rate: rate, imageUrl: img };
+          var item = { code: code, brand: brand, name: name, category: String(row['Category'] || '').trim(), stock: stock, mrp: mrp, rate: rate, imageUrl: img };
           if (code) productLookupByCode[code.toUpperCase()] = item;
           if (name) productLookupByName[name.toUpperCase()] = item;
           return item;
-        }).filter(function(p) { return p.name; });
+        }).filter(function(p) { return p.name && p.stock > 0; });
       } catch (e) {
         try {
           var res = await callApi('getPromoterProducts', {});
@@ -480,7 +482,7 @@
             if (p.code) productLookupByCode[p.code.toUpperCase()] = p;
             if (p.name) productLookupByName[p.name.toUpperCase()] = p;
             return p;
-          });
+          }).filter(function(p) { return Number(p.stock || 0) > 0; });
         } catch (e2) {}
       }
       renderActiveView();
@@ -579,14 +581,14 @@
           if (selectedBrand !== 'ALL' && p.brand !== selectedBrand) return false;
           if (q && (p.name + ' ' + p.brand + ' ' + p.code + ' ' + p.category).toLowerCase().indexOf(q) === -1) return false;
           return true;
-        }).slice(0, 60);
+        });
 
         if (productsCatalog.length === 0) {
-          grid.innerHTML = '<div class="text-center p-4 text-muted small" style="grid-column:1/-1;"><span class="spinner-border spinner-border-sm"></span> Loading 1,200+ Products...</div>';
+          grid.innerHTML = '<div class="text-center p-4 text-muted small" style="grid-column:1/-1;"><span class="spinner-border spinner-border-sm"></span> Loading Live In-Stock Products...</div>';
           return;
         }
         if (list.length === 0) {
-          grid.innerHTML = '<div class="text-center p-4 text-muted small bg-white rounded-3 border" style="grid-column:1/-1;">Koi matching product nahi mila.</div>';
+          grid.innerHTML = '<div class="text-center p-4 text-muted small bg-white rounded-3 border" style="grid-column:1/-1;">Is filter me abhi koi in-stock product nahi hai.</div>';
           return;
         }
         grid.innerHTML = list.map(function(p) {
@@ -596,18 +598,23 @@
           var btnHtml = inCart > 0
             ? '<div class="stepper"><button type="button" onclick="stepIssueCart(\'' + enc + '\', -1)">-</button><span>' + inCart + '</span><button type="button" onclick="stepIssueCart(\'' + enc + '\', 1)">+</button></div>'
             : '<button type="button" class="btn btn-sm btn-primary w-100 fw-bold rounded-3" onclick="stepIssueCart(\'' + enc + '\', 1)"><i class="bi bi-plus-lg"></i> ISSUE</button>';
+          var mrpTag = (p.mrp > 0 && p.mrp !== p.rate) ? (' • MRP <s>' + fmtRs(p.mrp) + '</s>') : '';
           return '<div class="prod-card">' +
             '<div class="prod-img-wrap">' +
+              '<span class="stock-badge bg-success text-white">Stock: ' + p.stock + '</span>' +
               '<span class="brand-tag">' + escHtml(p.brand) + '</span>' +
               '<img src="' + escAttr(p.imageUrl || FALLBACK_IMG) + '" alt="product" onerror="this.src=\'' + FALLBACK_IMG + '\'">' +
             '</div>' +
             '<div class="prod-body">' +
               '<div>' +
                 '<div class="prod-title">' + escHtml(p.name) + '</div>' +
-                '<div class="text-muted" style="font-size:10px;">' + escHtml(p.code) + (p.mrp > p.rate ? (' • <s>' + fmtRs(p.mrp) + '</s>') : '') + '</div>' +
+                '<div class="text-muted" style="font-size:10px;">' + escHtml(p.code) + mrpTag + '</div>' +
               '</div>' +
               '<div class="mt-2">' +
-                '<div class="fw-black text-dark mb-1.5" style="font-size:14px;">' + fmtRs(p.rate) + '</div>' +
+                '<div class="d-flex justify-content-between align-items-center mb-1.5">' +
+                  '<span class="fw-black text-dark" style="font-size:14px;">' + (p.rate > 0 ? fmtRs(p.rate) : 'Rate N/A') + '</span>' +
+                  '<span class="badge bg-success-subtle text-success" style="font-size:9.5px;">' + p.stock + ' pcs avail</span>' +
+                '</div>' +
                 btnHtml +
               '</div>' +
             '</div>' +
@@ -661,11 +668,17 @@
     function stepIssueCart(encProd, delta) {
       var p = JSON.parse(decodeURIComponent(encProd));
       var key = (p.code || p.name).toUpperCase();
+      var maxStock = Number(p.stock || 0);
       if (!issueCartMap[key]) {
-        issueCartMap[key] = { itemCode: p.code || '', brand: p.brand || '', productName: p.name, rate: Number(p.rate || p.mrp || 0), mrp: Number(p.mrp || 0), imageUrl: p.imageUrl || '', qty: 0 };
+        issueCartMap[key] = { itemCode: p.code || '', brand: p.brand || '', productName: p.name, stock: maxStock, rate: Number(p.rate || p.mrp || 0), mrp: Number(p.mrp || 0), imageUrl: p.imageUrl || '', qty: 0 };
       }
-      issueCartMap[key].qty += delta;
-      if (issueCartMap[key].qty <= 0) delete issueCartMap[key];
+      var nextQty = issueCartMap[key].qty + delta;
+      if (maxStock > 0 && nextQty > maxStock) {
+        alert('Godown stock me sirf ' + maxStock + ' pcs available hain!');
+        return;
+      }
+      if (nextQty <= 0) delete issueCartMap[key];
+      else issueCartMap[key].qty = nextQty;
       renderCatalogView();
       updateStickyCartBar();
     }
