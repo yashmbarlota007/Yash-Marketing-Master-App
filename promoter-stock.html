@@ -228,6 +228,55 @@
       </div>
     </div>
 
+    <!-- VIEW 4: DEALER PROMOTER STOCK TRACKING (IN SHOP vs SOLD TO CUSTOMER) -->
+    <div id="viewDealerStock" style="display:none;">
+      <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+        <div class="d-flex gap-1 overflow-auto" id="dpsFilterGroup">
+          <button type="button" class="btn btn-sm btn-primary rounded-pill fw-bold px-3" onclick="setDpsFilter('inshop', this)">🏪 Shop Me Hai</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill fw-bold px-3" onclick="setDpsFilter('sold', this)">✅ Customer Ko Bika</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill fw-bold px-3" onclick="setDpsFilter('all', this)">All</button>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-primary fw-bold" onclick="loadDealerStockTab()">
+          <i class="bi bi-arrow-clockwise"></i> Sync
+        </button>
+      </div>
+
+      <div class="search-box text-dark mb-2">
+        <i class="bi bi-search text-primary"></i>
+        <input type="text" id="dpsSearchInput" placeholder="Dealer / Shop ya boAt product search karein..." oninput="renderDealerStockView()">
+      </div>
+
+      <div class="row g-2 mb-3">
+        <div class="col-4">
+          <div class="hisab-card mb-0 text-center p-2">
+            <div class="text-muted fw-bold" style="font-size: 9.5px;">DEALER KO DIYA</div>
+            <div class="fw-black fs-5 text-dark" id="dpsTotGiven">0</div>
+            <div class="text-muted" style="font-size: 10px;" id="dpsTotGivenAmt">₹0</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="hisab-card mb-0 text-center p-2" style="border-top: 3px solid #16a34a;">
+            <div class="text-success fw-bold" style="font-size: 9.5px;">CUSTOMER KO BIKA</div>
+            <div class="fw-black fs-5 text-success" id="dpsTotSold">0</div>
+            <div class="text-muted" style="font-size: 10px;" id="dpsTotSoldAmt">₹0</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="hisab-card mb-0 text-center p-2" style="border-top: 3px solid #2563eb; background: #eff6ff;">
+            <div class="text-primary fw-bold" style="font-size: 9.5px;">SHOP ME BACHA</div>
+            <div class="fw-black fs-5 text-primary" id="dpsTotInShop">0</div>
+            <div class="text-muted" style="font-size: 10px;" id="dpsTotInShopAmt">₹0</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="dpsCardsContainer">
+        <div class="hisab-card text-center text-muted small">
+          <span class="spinner-border spinner-border-sm"></span> Loading dealer stock records...
+        </div>
+      </div>
+    </div>
+
     <!-- VIEW 3: HISAB, RETURN & SALE LOGS -->
     <div id="viewHisab" style="display:none;">
       <div class="d-flex justify-content-between align-items-center mb-2 overflow-auto gap-1" id="hisabPeriodTabs">
@@ -303,10 +352,51 @@
       <i class="bi bi-cart-fill"></i>
       <span id="bnavCartLbl">Cart</span>
     </button>
+    <button type="button" class="bnav-btn" id="bnavDealerStock" onclick="switchBottomTab('dealerStock')">
+      <span class="bnav-count" id="bnavDpsBadge">0</span>
+      <i class="bi bi-shop"></i>
+      <span>Dealer Stock</span>
+    </button>
     <button type="button" class="bnav-btn" id="bnavHisab" onclick="switchBottomTab('hisab')">
       <i class="bi bi-calculator-fill"></i>
-      <span>Hisab &amp; Return</span>
+      <span>Hisab</span>
     </button>
+  </div>
+
+  <!-- MODAL: UPDATE DEALER SHOP STOCK (SALES BOY / PROMOTER CHECK) -->
+  <div class="modal fade" id="dpsAuditModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg" style="border-radius: 16px;">
+        <div class="modal-header bg-primary text-white py-2.5">
+          <h6 class="modal-title fw-bold mb-0"><i class="bi bi-shop me-1"></i> Shop Stock Check (Dealer Inventory)</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-3">
+          <input type="hidden" id="dpsRecId">
+          <input type="hidden" id="dpsMaxGiven">
+          <div class="p-2.5 rounded border bg-light mb-3" id="dpsModalSummary"></div>
+
+          <div class="mb-2.5">
+            <label class="form-label fw-bold mb-1" style="font-size: 12px;">Abhi Dukan (Shop) Me Kitne Pcs Bache Hain? *</label>
+            <div class="d-flex align-items-center justify-content-center gap-3 my-2">
+              <button type="button" class="btn btn-outline-dark fw-black px-3" onclick="stepDpsAuditQty(-1)">-</button>
+              <input type="number" id="dpsInShopInput" class="form-control fw-black text-center fs-4" style="width: 95px;" min="0" oninput="previewDpsAudit()">
+              <button type="button" class="btn btn-outline-dark fw-black px-3" onclick="stepDpsAuditQty(1)">+</button>
+            </div>
+            <div class="alert alert-info py-1.5 px-2.5 text-center fw-bold mb-0" style="font-size: 12px;" id="dpsAuditPreviewText"></div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-bold mb-1" style="font-size: 12px;">Visit Check Remarks</label>
+            <input type="text" id="dpsNotesInput" class="form-control form-control-sm" placeholder="e.g. 1 sold to customer, 1 on display">
+          </div>
+
+          <button type="button" id="btnSaveDpsAudit" class="btn btn-primary w-100 fw-bold py-2" onclick="submitDpsAudit()">
+            <i class="bi bi-check2-circle"></i> Save Shop Stock Update
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- MODAL: EVENING RETURN & SETTLEMENT (STORE MANAGER) -->
@@ -368,6 +458,8 @@
     var saleCartMap = {};  // batchId -> { batchId, productName, brand, rate, maxQty, imageUrl, qty }
     var cartPayMode = 'Cash';
     var lastGpsCoords = { lat: '', lng: '' };
+    var dpsRecords = [];
+    var dpsFilterMode = 'inshop';
 
     document.getElementById('userHeaderInfo').innerText = currentName + ' • ' + currentRole;
     if (isMgr) {
@@ -430,13 +522,16 @@
       activeTab = tab;
       document.getElementById('viewCatalog').style.display = (tab === 'catalog') ? 'block' : 'none';
       document.getElementById('viewCart').style.display = (tab === 'cart') ? 'block' : 'none';
+      document.getElementById('viewDealerStock').style.display = (tab === 'dealerStock') ? 'block' : 'none';
       document.getElementById('viewHisab').style.display = (tab === 'hisab') ? 'block' : 'none';
       document.getElementById('topSearchWrap').style.display = (tab === 'catalog') ? 'flex' : 'none';
 
       document.getElementById('bnavCatalog').className = 'bnav-btn' + (tab === 'catalog' ? ' active' : '');
       document.getElementById('bnavCart').className = 'bnav-btn' + (tab === 'cart' ? ' active' : '');
+      document.getElementById('bnavDealerStock').className = 'bnav-btn' + (tab === 'dealerStock' ? ' active' : '');
       document.getElementById('bnavHisab').className = 'bnav-btn' + (tab === 'hisab' ? ' active' : '');
 
+      if (tab === 'dealerStock') loadDealerStockTab();
       renderActiveView();
       updateStickyCartBar();
     }
@@ -449,6 +544,7 @@
     function renderActiveView() {
       if (activeTab === 'catalog') renderCatalogView();
       else if (activeTab === 'cart') renderCartView();
+      else if (activeTab === 'dealerStock') renderDealerStockView();
       else renderHisabView();
     }
 
@@ -1087,12 +1183,171 @@
     window.submitIssueCart = submitIssueCart;
     window.submitSaleCart = submitSaleCart;
     window.setHisabPeriod = setHisabPeriod;
+    async function loadDealerStockTab() {
+      try {
+        var res = await callApi('getDealerPromoterStock', {});
+        dpsRecords = res.records || [];
+        var activeCount = dpsRecords.filter(function(r) { return r.qtyInShop > 0; }).length;
+        var b = document.getElementById('bnavDpsBadge');
+        if (b) {
+          b.innerText = activeCount;
+          b.style.display = activeCount > 0 ? 'inline-block' : 'none';
+        }
+        renderDealerStockView();
+      } catch (e) {
+        var el = document.getElementById('dpsCardsContainer');
+        if (el) el.innerHTML = '<div class="hisab-card text-danger small">Error: ' + escHtml(e.message) + '</div>';
+      }
+    }
+
+    function setDpsFilter(mode, btn) {
+      dpsFilterMode = mode;
+      document.querySelectorAll('#dpsFilterGroup button').forEach(function(b) {
+        b.className = 'btn btn-sm btn-outline-secondary rounded-pill fw-bold px-3';
+      });
+      if (btn) btn.className = 'btn btn-sm btn-primary rounded-pill fw-bold px-3';
+      renderDealerStockView();
+    }
+
+    function renderDealerStockView() {
+      var listEl = document.getElementById('dpsCardsContainer');
+      if (!listEl) return;
+      var q = String((document.getElementById('dpsSearchInput') && document.getElementById('dpsSearchInput').value) || '').trim().toLowerCase();
+
+      var gQty = 0, gAmt = 0, sQty = 0, sAmt = 0, iQty = 0, iAmt = 0;
+      dpsRecords.forEach(function(r) {
+        gQty += r.qtyGiven; gAmt += Math.round(r.qtyGiven * r.rate);
+        sQty += r.qtySoldToCustomer; sAmt += Math.round(r.qtySoldToCustomer * r.rate);
+        iQty += r.qtyInShop; iAmt += Math.round(r.qtyInShop * r.rate);
+      });
+      document.getElementById('dpsTotGiven').innerText = gQty;
+      document.getElementById('dpsTotGivenAmt').innerText = fmtRs(gAmt);
+      document.getElementById('dpsTotSold').innerText = sQty;
+      document.getElementById('dpsTotSoldAmt').innerText = fmtRs(sAmt);
+      document.getElementById('dpsTotInShop').innerText = iQty;
+      document.getElementById('dpsTotInShopAmt').innerText = fmtRs(iAmt);
+
+      var filtered = dpsRecords.filter(function(r) {
+        if (dpsFilterMode === 'inshop' && r.qtyInShop <= 0) return false;
+        if (dpsFilterMode === 'sold' && r.qtyInShop > 0) return false;
+        if (q && (r.shopName + ' ' + r.productName + ' ' + r.brand + ' ' + r.promoterName + ' ' + r.area).toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="hisab-card text-center text-muted small">Is filter me koi dealer stock record nahi mila. Jab promoter kisi shop ko product dega toh yahan automatic track hoga.</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(function(r) {
+        var stBadge = r.status === 'ALL SOLD'
+          ? '<span class="badge bg-success">✅ Customer Ko Sab Bika</span>'
+          : (r.status === 'PARTIAL SOLD'
+            ? '<span class="badge bg-warning text-dark">🟡 Partial Sold (' + r.qtyInShop + ' Shop Me)</span>'
+            : '<span class="badge bg-primary">🏪 Abhi Shop Me Hai</span>');
+        var ageBadge = r.qtyInShop > 0
+          ? '<span class="badge ' + (r.daysSinceGiven >= 15 ? 'bg-danger' : 'bg-light text-dark border') + '" style="font-size:10px;">' + (r.daysSinceGiven || 0) + 'd in shop</span>'
+          : '';
+        return '<div class="hisab-card">' +
+          '<div class="d-flex justify-content-between align-items-start gap-2 mb-1.5">' +
+            '<div>' +
+              '<div class="fw-black text-dark" style="font-size:13.5px;"><i class="bi bi-shop text-primary me-1"></i>' + escHtml(r.shopName) + '</div>' +
+              '<div class="text-muted" style="font-size:11px;">' + (r.area ? escHtml(r.area) + ' • ' : '') + 'Given by <b>' + escHtml(r.promoterName) + '</b> on ' + escHtml(r.dateGiven) + '</div>' +
+            '</div>' +
+            '<div class="text-end d-flex flex-column align-items-end gap-1">' + stBadge + ageBadge + '</div>' +
+          '</div>' +
+          '<div class="p-2 rounded bg-light border mb-2" style="font-size:12px;">' +
+            '<b>' + escHtml(r.productName) + '</b>' + (r.brand ? (' <span class="badge bg-dark">' + escHtml(r.brand) + '</span>') : '') + ' • Rate: <b>' + fmtRs(r.rate) + '</b>' +
+          '</div>' +
+          '<div class="row g-1 text-center mb-2" style="font-size:11px;">' +
+            '<div class="col-4"><div class="p-1.5 rounded bg-light border">Diya: <b>' + r.qtyGiven + '</b></div></div>' +
+            '<div class="col-4"><div class="p-1.5 rounded bg-success-subtle text-success border border-success-subtle">Bika: <b>' + r.qtySoldToCustomer + '</b></div></div>' +
+            '<div class="col-4"><div class="p-1.5 rounded bg-primary-subtle text-primary border border-primary-subtle">Shop Me: <b>' + r.qtyInShop + '</b></div></div>' +
+          '</div>' +
+          (r.lastCheckedBy ? ('<div class="text-muted mb-2" style="font-size:10.5px;"><i class="bi bi-person-check text-success"></i> Last Checked: <b>' + escHtml(r.lastCheckedBy) + '</b> (' + escHtml(r.lastCheckDate) + ')</div>') : '') +
+          '<button type="button" class="btn btn-sm btn-outline-primary w-100 fw-bold" onclick="openDpsAuditModal(\'' + escAttr(r.recordId) + '\')"><i class="bi bi-clipboard2-pulse"></i> Check / Update Shop Stock</button>' +
+        '</div>';
+      }).join('');
+    }
+
+    function openDpsAuditModal(recId) {
+      var r = dpsRecords.find(function(x) { return x.recordId === recId; });
+      if (!r) return;
+      document.getElementById('dpsRecId').value = r.recordId;
+      document.getElementById('dpsMaxGiven').value = r.qtyGiven;
+      document.getElementById('dpsInShopInput').value = r.qtyInShop;
+      document.getElementById('dpsInShopInput').max = r.qtyGiven;
+      document.getElementById('dpsNotesInput').value = '';
+      document.getElementById('dpsModalSummary').innerHTML =
+        '<div class="fw-bold text-dark">' + escHtml(r.shopName) + '</div>' +
+        '<div class="small text-muted">' + escHtml(r.productName) + ' • Promoter ne diya: <b>' + r.qtyGiven + ' pcs</b> (' + escHtml(r.dateGiven) + ')</div>';
+      previewDpsAudit();
+      fetchCartGps();
+      new bootstrap.Modal(document.getElementById('dpsAuditModal')).show();
+    }
+
+    function stepDpsAuditQty(delta) {
+      var inp = document.getElementById('dpsInShopInput');
+      var maxQ = parseInt(document.getElementById('dpsMaxGiven').value, 10) || 0;
+      var val = (parseInt(inp.value, 10) || 0) + delta;
+      if (val < 0) val = 0;
+      if (val > maxQ) val = maxQ;
+      inp.value = val;
+      previewDpsAudit();
+    }
+
+    function previewDpsAudit() {
+      var maxQ = parseInt(document.getElementById('dpsMaxGiven').value, 10) || 0;
+      var inShop = parseInt(document.getElementById('dpsInShopInput').value, 10);
+      if (isNaN(inShop)) inShop = 0;
+      var sold = Math.max(0, maxQ - inShop);
+      document.getElementById('dpsAuditPreviewText').innerText =
+        'Shop Me Bacha: ' + inShop + ' pcs  →  Customer Ko Bika: ' + sold + ' pcs';
+    }
+
+    async function submitDpsAudit() {
+      var recId = document.getElementById('dpsRecId').value;
+      var maxQ = parseInt(document.getElementById('dpsMaxGiven').value, 10) || 0;
+      var inShop = parseInt(document.getElementById('dpsInShopInput').value, 10);
+      if (isNaN(inShop) || inShop < 0 || inShop > maxQ) {
+        alert('Valid qty daalein (0 se ' + maxQ + ' ke beech).');
+        return;
+      }
+      var btn = document.getElementById('btnSaveDpsAudit');
+      btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Updating...';
+      try {
+        var res = await callApi('updateDealerPromoterStockAudit', {
+          recordId: recId,
+          qtyInShop: inShop,
+          checkedBy: currentName,
+          lat: lastGpsCoords.lat,
+          lng: lastGpsCoords.lng,
+          notes: document.getElementById('dpsNotesInput').value.trim()
+        });
+        bootstrap.Modal.getInstance(document.getElementById('dpsAuditModal')).hide();
+        alert('✅ Updated! Shop Me: ' + res.qtyInShop + ' | Customer Ko Bika: ' + res.qtySoldToCustomer);
+        await loadDealerStockTab();
+      } catch (e) {
+        alert('❌ Error: ' + e.message);
+      } finally {
+        btn.disabled = false; btn.innerHTML = '<i class="bi bi-check2-circle"></i> Save Shop Stock Update';
+      }
+    }
+
+    window.loadDealerStockTab = loadDealerStockTab;
+    window.setDpsFilter = setDpsFilter;
+    window.renderDealerStockView = renderDealerStockView;
+    window.openDpsAuditModal = openDpsAuditModal;
+    window.stepDpsAuditQty = stepDpsAuditQty;
+    window.previewDpsAudit = previewDpsAudit;
+    window.submitDpsAudit = submitDpsAudit;
     window.openCloseBatchModal = openCloseBatchModal;
     window.onCloseQtyChange = onCloseQtyChange;
     window.submitCloseBatch = submitCloseBatch;
 
     loadPromoterData(true);
     loadProductsCatalog();
+    loadDealerStockTab();
   </script>
 </body>
 </html>
