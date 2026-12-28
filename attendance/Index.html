@@ -559,7 +559,8 @@
           
           document.getElementById('userAvatar').src = formatDriveImageUrl(response.profilePic);
           document.getElementById('profileNameDisplay').innerText = response.name;
-          document.getElementById('profileIdDisplay').innerText = "Employee ID: " + id + " | " + currentUserRole + " (" + response.gender + ")";
+          let shiftStr = response.shiftTimingLabel ? " | Shift: " + response.shiftTimingLabel : "";
+          document.getElementById('profileIdDisplay').innerText = "Employee ID: " + id + " | " + currentUserRole + " (" + response.gender + ")" + shiftStr;
           
           // MAP CORE METRICS TO UI
           let otBadge = (response.overtimeHours && parseFloat(response.overtimeHours) > 0)
