@@ -403,6 +403,7 @@ function doGet(e) {
       result.vault = { name: vSheet.getName(), totalRows: vSheet.getLastRow() };
       var eodSheet = getOrCreateEODSheet(ss);
       result.eod = { name: eodSheet.getName(), totalRows: eodSheet.getLastRow() };
+      result.timmings = loadShiftTimingsMap(ss).entries;
       if (e.parameter.testEmpId) { result.taskSummary = getStaffTaskSummaryForEOD(e.parameter.testEmpId); }
       var sheet = ss.getSheetByName("Attendance_Logs") || ss.getSheetByName("Attendance Logs");
       if (sheet) {
@@ -481,6 +482,138 @@ function getLeaveStatus(empId, checkDateObj, leaveDataArray) {
 }
 
 // Unified Core Evaluation Engine: Calculates metrics exactly the same for Admin & Employee
+
+const TIMMINGS_SOURCE_SPREADSHEET_ID = "1Zt9mAqo80_LYoeUTRee6kcZo9BOnC0U7v0xsoq3Tg44";
+
+function parseSheetTimeValue(val) {
+  let s = (val || "").toString().trim().toUpperCase();
+  if (!s) return null;
+  let hasExplicitAmPm = s.includes("AM") || s.includes("PM");
+  let isPm = s.includes("PM");
+  let isAm = s.includes("AM");
+  let m = s.match(/(\d{1,2})\s*[:.]\s*(\d{1,2})/);
+  if (!m) {
+    let mHourOnly = s.match(/^(\d{1,2})$/);
+    if (!mHourOnly) return null;
+    let h = parseInt(mHourOnly[1], 10);
+    if (isPm && h < 12) h += 12;
+    if (isAm && h === 12) h = 0;
+    return { hour: h, min: 0, hasExplicitAmPm: hasExplicitAmPm };
+  }
+  let h = parseInt(m[1], 10);
+  let mn = parseInt(m[2], 10);
+  if (isPm && h < 12) h += 12;
+  if (isAm && h === 12) h = 0;
+  return { hour: h, min: mn, hasExplicitAmPm: hasExplicitAmPm };
+}
+
+function formatTime24To12(h, m) {
+  let ampm = h >= 12 ? "PM" : "AM";
+  let h12 = h % 12;
+  if (h12 === 0) h12 = 12;
+  return String(h12).padStart(2, '0') + ":" + String(m).padStart(2, '0') + " " + ampm;
+}
+
+function loadShiftTimingsMap(ss) {
+  let map = { byRoleGender: {}, byRole: {}, entries: [] };
+  try {
+    let tSheet = null;
+    if (ss) {
+      tSheet = ss.getSheetByName("Timmings") || ss.getSheetByName("Timings") || ss.getSheetByName("Shift Timings") || ss.getSheetByName("Shift Timmings");
+    }
+    if (!tSheet) {
+      let srcSs = SpreadsheetApp.openById(TIMMINGS_SOURCE_SPREADSHEET_ID);
+      tSheet = srcSs.getSheetByName("Timmings") || srcSs.getSheetByName("Timings") || srcSs.getSheetByName("Shift Timings") || srcSs.getSheetByName("Shift Timmings");
+    }
+    if (!tSheet || tSheet.getLastRow() < 2) return map;
+
+    let displayRows = tSheet.getDataRange().getDisplayValues();
+    let headers = displayRows[0].map(h => (h || "").toString().trim().toUpperCase());
+
+    let roleCol = headers.findIndex(h => /\bROLE\b/.test(h)); if (roleCol === -1) roleCol = 0;
+    let genderCol = headers.findIndex(h => /\bGENDER\b/.test(h) || h.includes("M/F")); if (genderCol === -1) genderCol = 1;
+    let startCol = headers.findIndex(h => /\bSTART\b/.test(h)); if (startCol === -1) startCol = 2;
+    let endCol = headers.findIndex(h => /\bEND\b/.test(h) && !/\bGENDER\b/.test(h)); if (endCol === -1) endCol = 3;
+
+    for (let r = 1; r < displayRows.length; r++) {
+      let rawRole = (displayRows[r][roleCol] || "").toString().trim().toUpperCase();
+      if (!rawRole) continue;
+      let rawGender = (displayRows[r][genderCol] || "").toString().trim().toUpperCase();
+      let gNorm = (rawGender === "F" || rawGender === "FEMALE") ? "F" : "M";
+
+      let startParsed = parseSheetTimeValue(displayRows[r][startCol]) || { hour: 10, min: 0, hasExplicitAmPm: false };
+      let endParsed = parseSheetTimeValue(displayRows[r][endCol]);
+      if (!endParsed) continue;
+
+      let sH = startParsed.hour;
+      let sM = startParsed.min;
+      let eH = endParsed.hour;
+      let eM = endParsed.min;
+
+      // Normalize 12h sheet entries like "07:00" when start is 10:00 -> 19:00 (7:00 PM)
+      if (!endParsed.hasExplicitAmPm && (eH * 60 + eM) < (sH * 60 + sM) && eH < 12) {
+        eH += 12;
+      }
+
+      let durationHrs = ((eH * 60 + eM) - (sH * 60 + sM)) / 60;
+      if (durationHrs <= 0) durationHrs = (gNorm === "F") ? 9 : 10;
+
+      let timingObj = {
+        role: rawRole,
+        gender: gNorm,
+        shiftStartHour: sH,
+        shiftStartMin: sM,
+        shiftEndHour: eH,
+        shiftEndMin: eM,
+        shiftHours: durationHrs,
+        shiftLabel: formatTime24To12(sH, sM) + " - " + formatTime24To12(eH, eM)
+      };
+
+      map.byRoleGender[rawRole + "|" + gNorm] = timingObj;
+      if (!map.byRole[rawRole]) {
+        map.byRole[rawRole] = timingObj;
+      }
+      map.entries.push(timingObj);
+    }
+  } catch (err) {
+    console.error("loadShiftTimingsMap error: " + err.toString());
+  }
+  return map;
+}
+
+function resolveStaffTiming(timingsMap, role, gender) {
+  let gNorm = (gender && (gender.toString().trim().toUpperCase() === "F" || gender.toString().trim().toUpperCase() === "FEMALE")) ? "F" : "M";
+  let rUpper = (role || "").toString().trim().toUpperCase();
+
+  if (timingsMap) {
+    if (timingsMap.byRoleGender[rUpper + "|" + gNorm]) {
+      return timingsMap.byRoleGender[rUpper + "|" + gNorm];
+    }
+    if (rUpper === "OWNER" && timingsMap.byRoleGender["CEO|" + gNorm]) {
+      return timingsMap.byRoleGender["CEO|" + gNorm];
+    }
+    if (rUpper === "CEO" && timingsMap.byRoleGender["OWNER|" + gNorm]) {
+      return timingsMap.byRoleGender["OWNER|" + gNorm];
+    }
+    if (timingsMap.byRole[rUpper]) {
+      return timingsMap.byRole[rUpper];
+    }
+  }
+
+  let defEnd = (gNorm === "F") ? 19 : 20;
+  let defHrs = (gNorm === "F") ? 9 : 10;
+  return {
+    role: rUpper || "STAFF",
+    gender: gNorm,
+    shiftStartHour: 10,
+    shiftStartMin: 0,
+    shiftEndHour: defEnd,
+    shiftEndMin: 0,
+    shiftHours: defHrs,
+    shiftLabel: formatTime24To12(10, 0) + " - " + formatTime24To12(defEnd, 0)
+  };
+}
+
 function evaluateEmployeeMonth(empObj, empPunchesMap, daysInMonth, evalBoundary, filterYear, filterMonth, globalLeaveData, isPenaltyActive) {
     let metrics = {
         present: 0, halfDays: 0, absent: 0, sundays: 0,
@@ -489,7 +622,7 @@ function evaluateEmployeeMonth(empObj, empPunchesMap, daysInMonth, evalBoundary,
         attendanceMap: {}, dailyLogs: []
     };
 
-    // Determine shift end and 40-minute buffer boundary based on gender
+    // Determine shift end and 40-minute buffer boundary from Timmings sheet (with gender fallback)
     let isFemale = false;
     if (empObj) {
         let g = (empObj.gender || "").toString().trim().toUpperCase();
@@ -497,10 +630,8 @@ function evaluateEmployeeMonth(empObj, empPunchesMap, daysInMonth, evalBoundary,
             isFemale = true;
         }
     }
-    let shiftEndHour = isFemale ? 19 : 20; // 7:00 PM for ladies, 8:00 PM for male
-    let shiftEndMin = 0;
-    let bufferEndHour = isFemale ? 19 : 20;
-    let bufferEndMin = 40; // 7:40 PM for ladies, 8:40 PM for male
+    let shiftEndHour = (empObj && typeof empObj.shiftEndHour === "number") ? empObj.shiftEndHour : (isFemale ? 19 : 20);
+    let shiftEndMin = (empObj && typeof empObj.shiftEndMin === "number") ? empObj.shiftEndMin : 0;
 
     // Effective start date for 40-min buffer rule: 01/12/2026 (Month index 11 = December)
     let bufferRuleEffectiveDate = new Date(2026, 11, 1, 0, 0, 0, 0);
@@ -545,7 +676,7 @@ function evaluateEmployeeMonth(empObj, empPunchesMap, daysInMonth, evalBoundary,
                     
                     if (isBufferRuleActive) {
                         let shiftEndDate = new Date(inDate.getFullYear(), inDate.getMonth(), inDate.getDate(), shiftEndHour, shiftEndMin, 0, 0);
-                        let bufferEndDate = new Date(inDate.getFullYear(), inDate.getMonth(), inDate.getDate(), bufferEndHour, bufferEndMin, 0, 0);
+                        let bufferEndDate = new Date(shiftEndDate.getTime() + 40 * 60000);
                         
                         let outMs = outDate.getTime();
                         let shiftEndMs = shiftEndDate.getTime();
@@ -708,6 +839,7 @@ function authenticateUser(empId, pass, targetMonthStr) {
     let salaryCol = headers.findIndex(h => h.toString().trim() === "Salary"); if(salaryCol === -1) salaryCol = 6;
     let perHourCol = headers.findIndex(h => h.toString().trim() === "Per Hour Salary"); if(perHourCol === -1) perHourCol = 7;
     
+    const timingsMap = loadShiftTimingsMap(ss);
     let staffNameMap = {};
     let user = null;
     
@@ -721,14 +853,21 @@ function authenticateUser(empId, pass, targetMonthStr) {
 
       if (sheetId === inputId && (sheetPass === inputPass || inputPass === "SSO_BYPASS")) {
         let genderVal = staffData[i][genderCol] ? staffData[i][genderCol].toString().toUpperCase().trim() : "M";
-        let shiftHours = (genderVal === "F" || genderVal === "FEMALE") ? 9 : 10;
+        let roleVal = staffData[i][roleCol] ? staffData[i][roleCol].toString().trim() : "Staff";
+        let resolvedTiming = resolveStaffTiming(timingsMap, roleVal, genderVal);
+        let shiftHours = resolvedTiming.shiftHours;
         user = {
           id: sheetId,
           name: staffData[i][nameCol],
-          role: staffData[i][roleCol] ? staffData[i][roleCol].toString().trim() : "Staff",
+          role: roleVal,
           monthlySalary: staffData[i][salaryCol] || 0,
           perHour: staffData[i][perHourCol],
           shiftHours: shiftHours,
+          shiftStartHour: resolvedTiming.shiftStartHour,
+          shiftStartMin: resolvedTiming.shiftStartMin,
+          shiftEndHour: resolvedTiming.shiftEndHour,
+          shiftEndMin: resolvedTiming.shiftEndMin,
+          shiftLabel: resolvedTiming.shiftLabel,
           gender: genderVal
         };
         if(!user.perHour) user.perHour = (user.monthlySalary / 30) / shiftHours;
@@ -841,14 +980,21 @@ function authenticateUser(empId, pass, targetMonthStr) {
         if (!staffId) continue;
 
         let staffGender = staffData[s][genderCol] ? staffData[s][genderCol].toString().toUpperCase().trim() : "M";
-        let staffShiftHours = (staffGender === "F" || staffGender === "FEMALE") ? 9 : 10;
+        let staffRole = staffData[s][roleCol] ? staffData[s][roleCol].toString().trim() : "Staff";
+        let staffTiming = resolveStaffTiming(timingsMap, staffRole, staffGender);
+        let staffShiftHours = staffTiming.shiftHours;
         let staffBaseSalary = staffData[s][salaryCol] || 0;
         let staffPerHourRate = staffData[s][perHourCol] || ((staffBaseSalary / 30) / staffShiftHours);
 
         let staffObj = {
             id: staffId, name: staffData[s][nameCol] ? staffData[s][nameCol].toString().trim() : "Unknown Staff",
-            role: staffData[s][roleCol] ? staffData[s][roleCol].toString().trim() : "Staff",
+            role: staffRole,
             monthlySalary: staffBaseSalary, perHour: staffPerHourRate, shiftHours: staffShiftHours,
+            shiftStartHour: staffTiming.shiftStartHour,
+            shiftStartMin: staffTiming.shiftStartMin,
+            shiftEndHour: staffTiming.shiftEndHour,
+            shiftEndMin: staffTiming.shiftEndMin,
+            shiftLabel: staffTiming.shiftLabel,
             gender: staffGender
         };
 
@@ -890,7 +1036,7 @@ function authenticateUser(empId, pass, targetMonthStr) {
         if (staffNetPayable < 0) staffNetPayable = 0;
 
         masterPayrollOverviewGrid.push({
-          id: staffId, name: staffObj.name, role: staffObj.role, baseSalary: staffBaseSalary,
+          id: staffId, name: staffObj.name, role: staffObj.role, shiftLabel: staffObj.shiftLabel, baseSalary: staffBaseSalary,
           totalHours: staffMetrics.totalExactHours.toFixed(2), 
           overtimeHours: (staffMetrics.totalOvertimeHours || 0).toFixed(2),
           paidDays: staffMetrics.paidDays.toFixed(1), 
@@ -916,7 +1062,7 @@ function authenticateUser(empId, pass, targetMonthStr) {
     return {
       success: true, name: user.name, role: user.role, profilePic: profilePicUrl, salary: user.monthlySalary,
       docCompliance: docCompliance,
-      perHour: parseFloat(user.perHour).toFixed(2), shiftHours: user.shiftHours, gender: user.gender,
+      perHour: parseFloat(user.perHour).toFixed(2), shiftHours: user.shiftHours, shiftTimingLabel: user.shiftLabel, gender: user.gender,
       
       paidDays: userMetrics.paidDays.toFixed(1), 
       absent: userMetrics.absent, 
