@@ -671,15 +671,27 @@ function evaluateEmployeeMonth(empObj, empPunchesMap, daysInMonth, evalBoundary,
                     dayIn = inDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
                     dayOut = outDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
                     
+                    let isPromoter = (empObj && empObj.role && empObj.role.toString().trim().toUpperCase().includes("PROMOTER"));
                     let isBufferRuleActive = (loopDate.getTime() >= bufferRuleEffectiveDate.getTime());
                     let effectiveOutMs = outDate.getTime();
+                    let promoterCapped = false;
                     
-                    if (isBufferRuleActive) {
-                        let shiftEndDate = new Date(inDate.getFullYear(), inDate.getMonth(), inDate.getDate(), shiftEndHour, shiftEndMin, 0, 0);
+                    let shiftEndDate = new Date(inDate.getFullYear(), inDate.getMonth(), inDate.getDate(), shiftEndHour, shiftEndMin, 0, 0);
+                    let outMs = outDate.getTime();
+                    let shiftEndMs = shiftEndDate.getTime();
+
+                    if (isPromoter) {
+                        // PROMOTER EXCLUSIVE RULE:
+                        // No 40-min buffer; exact hours collected up to Shift End (9:00 PM / 21:00), max 11 hrs (shiftHours) cap.
+                        // Time after Shift End (9:00 PM) is NOT counted.
+                        if (outMs > shiftEndMs) {
+                            effectiveOutMs = shiftEndMs;
+                            promoterCapped = true;
+                        }
+                        otMinutes = 0;
+                        bufferApplied = false;
+                    } else if (isBufferRuleActive) {
                         let bufferEndDate = new Date(shiftEndDate.getTime() + 40 * 60000);
-                        
-                        let outMs = outDate.getTime();
-                        let shiftEndMs = shiftEndDate.getTime();
                         let bufferEndMs = bufferEndDate.getTime();
                         
                         if (outMs > shiftEndMs && outMs <= bufferEndMs) {
@@ -695,6 +707,10 @@ function evaluateEmployeeMonth(empObj, empPunchesMap, daysInMonth, evalBoundary,
                     }
                     
                     let grossHrs = Math.max(0, (effectiveOutMs - inDate.getTime()) / 3600000);
+                    if (isPromoter && empObj && empObj.shiftHours && grossHrs > empObj.shiftHours) {
+                        grossHrs = empObj.shiftHours;
+                        promoterCapped = true;
+                    }
                     let netHrs = Math.max(0, grossHrs - (pData.totalBreakHours || 0));
                     
                     if (d <= evalBoundary) {
@@ -718,6 +734,13 @@ function evaluateEmployeeMonth(empObj, empPunchesMap, daysInMonth, evalBoundary,
                             dayStatus = `Present (${breakDesc}, +${otMinutes}m OT)`;
                         } else {
                             dayStatus = `Present (+${otMinutes}m OT)`;
+                        }
+                    } else if (promoterCapped) {
+                        let maxCapLabel = `Max ${empObj.shiftHours || 11}h Cap`;
+                        if (breakDesc) {
+                            dayStatus = `Present (${breakDesc}, ${maxCapLabel})`;
+                        } else {
+                            dayStatus = `Present (${maxCapLabel})`;
                         }
                     } else if (bufferApplied) {
                         if (breakDesc) {
