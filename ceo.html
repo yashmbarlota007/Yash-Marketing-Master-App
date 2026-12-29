@@ -381,6 +381,26 @@
       from { transform: translateY(-150%); opacity: 0; } 
       to { transform: translateY(0); opacity: 1; } 
     }
+
+    body.embedded-mode .app-header {
+      padding: 10px 14px 4px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    body.embedded-mode .header-top,
+    body.embedded-mode #directActionBar {
+      display: none !important;
+    }
+    body.embedded-mode .nav-slider {
+      flex: 1;
+      padding-bottom: 4px;
+    }
+    body.embedded-mode #embeddedDirectBtn {
+      display: inline-flex !important;
+      flex-shrink: 0;
+      margin-bottom: 4px;
+    }
   </style>
 </head>
 <body>
@@ -475,6 +495,9 @@
       </div>
 
       <div class="nav-slider" id="appButtonsContainer"></div>
+      <button id="embeddedDirectBtn" onclick="openCurrentAppInDirectTab()" class="btn-direct-open" style="display:none; padding:8px 10px;" title="Open active sub-app in new tab">
+        <span>&#8599;&#65039;</span>
+      </button>
     </div>
     
     <div id="directActionBar" style="background:#eff6ff; border-bottom:1px solid #bfdbfe; padding:6px 14px; font-size:12px; color:#1e40af; display:flex; justify-content:space-between; align-items:center; z-index:90;">
@@ -523,10 +546,47 @@
       }
     }
 
+    function isEmbeddedFrame() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        return (window.self !== window.top) || params.get('embedded') === '1';
+      } catch (e) {
+        return true;
+      }
+    }
+
     window.onload = function() {
-      const cachedId = localStorage.getItem('ym_ceo_id');
-      let cachedRole = localStorage.getItem('ym_ceo_role');
-      const cachedName = localStorage.getItem('ym_ceo_name');
+      const embedded = isEmbeddedFrame();
+      if (embedded && document.body && document.body.classList) {
+        document.body.classList.add('embedded-mode');
+      }
+
+      const urlParams = new URLSearchParams(window.location.search);
+      const paramId = (urlParams.get('empId') || '').trim();
+      const paramRole = (urlParams.get('role') || '').trim();
+      const paramName = (urlParams.get('name') || '').trim();
+
+      if (paramId && isAuthorizedCeoRole(paramRole)) {
+        const normRole = (paramRole.toUpperCase() === 'OWNER') ? 'CEO' : paramRole;
+        loggedInUser.empId = paramId;
+        loggedInUser.role = normRole;
+        loggedInUser.name = paramName || paramId;
+
+        localStorage.setItem('ym_ceo_id', loggedInUser.empId);
+        localStorage.setItem('ym_ceo_role', normRole);
+        localStorage.setItem('ym_ceo_name', loggedInUser.name);
+
+        document.getElementById("welcomeUser").innerText = loggedInUser.name;
+        document.getElementById("welcomeRole").innerText = normRole + " Portal";
+        document.getElementById("userInitial").innerText = loggedInUser.name.charAt(0).toUpperCase();
+
+        buildPortalEngine(normRole);
+        return;
+      }
+
+      const cachedId = localStorage.getItem('ym_ceo_id') || (embedded ? localStorage.getItem('ym_master_id') : null);
+      let cachedRole = localStorage.getItem('ym_ceo_role') || (embedded ? localStorage.getItem('ym_master_role') : null);
+      const cachedName = localStorage.getItem('ym_ceo_name') || (embedded ? localStorage.getItem('ym_master_name') : null);
 
       if (cachedId && cachedRole && cachedName && isAuthorizedCeoRole(cachedRole)) {
         if (cachedRole.toUpperCase() === 'OWNER') {
@@ -658,7 +718,9 @@
     function buildPortalEngine(role) {
       document.getElementById("loginScreen").style.display = "none";
       document.getElementById("portalScreen").style.display = "flex";
-      requestSystemPermissions();
+      if (!isEmbeddedFrame()) {
+        requestSystemPermissions();
+      }
 
       const btnTrack = document.getElementById("btnOpenSalesTracker");
       if (btnTrack) btnTrack.style.display = "inline-flex";
