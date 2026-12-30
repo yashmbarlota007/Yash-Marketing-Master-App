@@ -560,25 +560,27 @@
         productsCatalog = raw.map(function(row, idx) {
           var name = String(row['Product Name'] || row['ProductName'] || row['Model'] || '').trim();
           var code = String(row['ItemCode'] || row['Code'] || ('P' + idx)).trim();
-          var brand = String(row['Brand'] || 'Other').trim();
+          var brand = String(row['Brand'] || '').trim() || 'Other';
           var stock = parseInt(String(row['Stock'] || '0').replace(/[^0-9.-]/g, ''), 10) || 0;
           var mrp = parseFloat(String(row['MRP'] || '0').replace(/[^0-9.]/g, '')) || 0;
+          var mop = parseFloat(String(row['MOP'] || row['mop'] || '0').replace(/[^0-9.]/g, '')) || 0;
           var dealerRate = parseFloat(String(row['DealerPrice'] || row['Dealer Price'] || row['Rate'] || '0').replace(/[^0-9.]/g, '')) || 0;
-          var rate = dealerRate > 0 ? dealerRate : mrp;
+          var rate = dealerRate > 0 ? dealerRate : (mop > 0 ? mop : mrp);
           var img = String(row['ImageURL'] || '').trim();
-          var item = { code: code, brand: brand, name: name, category: String(row['Category'] || '').trim(), stock: stock, mrp: mrp, rate: rate, imageUrl: img };
+          var item = { code: code, brand: brand, name: name, category: String(row['Category'] || row['Type'] || '').trim(), stock: stock, mrp: mrp, mop: mop, rate: rate, imageUrl: img };
           if (code) productLookupByCode[code.toUpperCase()] = item;
           if (name) productLookupByName[name.toUpperCase()] = item;
           return item;
-        }).filter(function(p) { return p.name && p.stock > 0; });
+        }).filter(function(p) { return Boolean(p.name); });
       } catch (e) {
         try {
           var res = await callApi('getPromoterProducts', {});
           productsCatalog = (res.products || []).map(function(p) {
+            if (!p.brand) p.brand = 'Other';
             if (p.code) productLookupByCode[p.code.toUpperCase()] = p;
             if (p.name) productLookupByName[p.name.toUpperCase()] = p;
             return p;
-          }).filter(function(p) { return Number(p.stock || 0) > 0; });
+          }).filter(function(p) { return Boolean(p.name); });
         } catch (e2) {}
       }
       renderActiveView();
@@ -680,11 +682,11 @@
         });
 
         if (productsCatalog.length === 0) {
-          grid.innerHTML = '<div class="text-center p-4 text-muted small" style="grid-column:1/-1;"><span class="spinner-border spinner-border-sm"></span> Loading Live In-Stock Products...</div>';
+          grid.innerHTML = '<div class="text-center p-4 text-muted small" style="grid-column:1/-1;"><span class="spinner-border spinner-border-sm"></span> Loading All Sheet Products...</div>';
           return;
         }
         if (list.length === 0) {
-          grid.innerHTML = '<div class="text-center p-4 text-muted small bg-white rounded-3 border" style="grid-column:1/-1;">Is filter me abhi koi in-stock product nahi hai.</div>';
+          grid.innerHTML = '<div class="text-center p-4 text-muted small bg-white rounded-3 border" style="grid-column:1/-1;">Is filter me abhi koi product nahi hai.</div>';
           return;
         }
         grid.innerHTML = list.map(function(p) {
@@ -695,9 +697,10 @@
             ? '<div class="stepper"><button type="button" onclick="stepIssueCart(\'' + enc + '\', -1)">-</button><span>' + inCart + '</span><button type="button" onclick="stepIssueCart(\'' + enc + '\', 1)">+</button></div>'
             : '<button type="button" class="btn btn-sm btn-primary w-100 fw-bold rounded-3" onclick="stepIssueCart(\'' + enc + '\', 1)"><i class="bi bi-plus-lg"></i> ISSUE</button>';
           var mrpTag = (p.mrp > 0 && p.mrp !== p.rate) ? (' • MRP <s>' + fmtRs(p.mrp) + '</s>') : '';
+          var hasStock = Number(p.stock || 0) > 0;
           return '<div class="prod-card">' +
             '<div class="prod-img-wrap">' +
-              '<span class="stock-badge bg-success text-white">Stock: ' + p.stock + '</span>' +
+              '<span class="stock-badge ' + (hasStock ? 'bg-success' : 'bg-secondary') + ' text-white">Stock: ' + p.stock + '</span>' +
               '<span class="brand-tag">' + escHtml(p.brand) + '</span>' +
               '<img src="' + escAttr(p.imageUrl || FALLBACK_IMG) + '" alt="product" onerror="this.src=\'' + FALLBACK_IMG + '\'">' +
             '</div>' +
@@ -709,7 +712,7 @@
               '<div class="mt-2">' +
                 '<div class="d-flex justify-content-between align-items-center mb-1.5">' +
                   '<span class="fw-black text-dark" style="font-size:14px;">' + (p.rate > 0 ? fmtRs(p.rate) : 'Rate N/A') + '</span>' +
-                  '<span class="badge bg-success-subtle text-success" style="font-size:9.5px;">' + p.stock + ' pcs avail</span>' +
+                  '<span class="badge ' + (hasStock ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-dark') + '" style="font-size:9.5px;">' + (hasStock ? (p.stock + ' pcs avail') : '0 stock (Issue OK)') + '</span>' +
                 '</div>' +
                 btnHtml +
               '</div>' +
