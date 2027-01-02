@@ -782,6 +782,14 @@ function evaluateEmployeeMonth(empObj, empPunchesMap, daysInMonth, evalBoundary,
                     } else {
                         dayStatus = "Missed Punch Out";
                     }
+                } else if (!pData.in && pData.out) {
+                    // Punch Out logged without a morning Punch In (e.g. accidental Punch Out selection)
+                    dayOut = new Date(pData.out).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                    dayStatus = "Only Punch Out (Missing Punch In)";
+                    dayHrs = 0;
+                } else {
+                    dayStatus = "Incomplete Punch Log";
+                    dayHrs = 0;
                 }
             } else {
                 // 3. ABSENT / LEAVE LOGIC
@@ -1149,18 +1157,27 @@ function computeDistanceMetersServer(lat1, lon1, lat2, lon2) {
 }
 
 function processPunch(empId, type, location, imgBase64) {
+  let lock = LockService.getScriptLock();
+  let lockAcquired = false;
   try {
+    try {
+      lock.waitLock(15000);
+      lockAcquired = true;
+    } catch (lockErr) {
+      return { success: false, message: "Server busy hai (another punch in progress). Kripya 5 seconds baad dubara try karein." };
+    }
+
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let empName = "Unknown";
     let empRole = "Staff";
     const staffSheet = ss.getSheetByName("Staff Master") || ss.getSheetByName("Staff_Master");
-    if(staffSheet) {
+    if (staffSheet) {
       const staffData = staffSheet.getDataRange().getValues();
-      let idCol = staffData[0].findIndex(h => h.toString().trim() === "Employee ID"); if(idCol === -1) idCol = 0;
-      let nameCol = staffData[0].findIndex(h => h.toString().trim() === "Name"); if(nameCol === -1) nameCol = 1;
-      let roleCol = staffData[0].findIndex(h => h.toString().trim() === "Role"); if(roleCol === -1) roleCol = 5;
-      for(let i=1; i<staffData.length; i++){
-        if(staffData[i][idCol].toString().trim().toUpperCase() === empId.toString().trim().toUpperCase()){
+      let idCol = staffData[0].findIndex(h => h.toString().trim() === "Employee ID"); if (idCol === -1) idCol = 0;
+      let nameCol = staffData[0].findIndex(h => h.toString().trim() === "Name"); if (nameCol === -1) nameCol = 1;
+      let roleCol = staffData[0].findIndex(h => h.toString().trim() === "Role"); if (roleCol === -1) roleCol = 5;
+      for (let i = 1; i < staffData.length; i++) {
+        if (staffData[i][idCol].toString().trim().toUpperCase() === empId.toString().trim().toUpperCase()) {
           empName = staffData[i][nameCol];
           empRole = staffData[i][roleCol] ? staffData[i][roleCol].toString().trim() : "Staff";
           break;
@@ -1180,33 +1197,61 @@ function processPunch(empId, type, location, imgBase64) {
         let assignedShop = getAssignedGeofenceServer(empId);
         let distM = computeDistanceMetersServer(pLat, pLon, assignedShop.lat, assignedShop.lon);
         if (distM > assignedShop.radiusMeters) {
-          return `🚫 Punch Blocked! Aap ${assignedShop.label} ke ${assignedShop.radiusMeters}m radius se ${Math.round(distM)}m door hain. Sirf assigned shop location se hi punch allow hai.`;
+          return {
+            success: false,
+            message: `🚫 Punch Blocked! Aap ${assignedShop.label} ke ${assignedShop.radiusMeters}m radius se ${Math.round(distM)}m door hain. Sirf assigned shop location se hi punch allow hai.`
+          };
         }
       }
     }
 
     const sheet = ss.getSheetByName("Attendance_Logs") || ss.getSheetByName("Attendance Logs");
-    if (!sheet) return "Database Error: Logs transaction sheet tab is missing.";
+    if (!sheet) return { success: false, message: "Database Error: Attendance_Logs sheet missing." };
 
     // MANDATORY DOCUMENT COMPLIANCE CHECK FOR PUNCH IN
     if (type === "Punch In" || type === "Half Day") {
       let docComplianceCheck = checkEmployeeMandatoryDocuments(ss, empId);
       if (!docComplianceCheck.isComplete) {
-        return "🚫 Punch In Blocked! Punch In karne se pehle Profile Photo, Aadhar Card, aur Pan Card upload karna compulsory hai. Missing: " + docComplianceCheck.missingList.join(", ") + ". Pehle Documents Vault me jakar upload karein.";
+        return {
+          success: false,
+          message: "🚫 Punch In Blocked! Punch In karne se pehle Profile Photo, Aadhar Card, aur Pan Card upload karna compulsory hai. Missing: " + docComplianceCheck.missingList.join(", ") + ". Pehle Documents Vault me jakar upload karein."
+        };
       }
     }
-    
+
+    // Duplicate double-click guard: prevent identical punch within 20 seconds
+    const now = new Date();
+    let lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      let checkStart = Math.max(2, lastRow - 8);
+      let recentRows = sheet.getRange(checkStart, 1, lastRow - checkStart + 1, Math.min(4, sheet.getLastColumn())).getValues();
+      for (let r = recentRows.length - 1; r >= 0; r--) {
+        let rTime = new Date(recentRows[r][0]);
+        let rId = (recentRows[r][2] || recentRows[r][1] || "").toString().trim().toUpperCase();
+        let rType = (recentRows[r][3] || recentRows[r][2] || "").toString().trim();
+        if (!isNaN(rTime.getTime()) && (now.getTime() - rTime.getTime()) < 20000 &&
+            rId === empId.toString().trim().toUpperCase() && rType === type) {
+          let dupTimeStr = Utilities.formatDate(rTime, "Asia/Kolkata", "hh:mm a");
+          return {
+            success: true,
+            type: type,
+            timeStr: dupTimeStr,
+            message: `${type} already saved at ${dupTimeStr}!`
+          };
+        }
+      }
+    }
+
     // --- ROBUST SELFIE UPLOAD TO GOOGLE DRIVE ---
     let imageUrl = "";
     if (imgBase64 && imgBase64.indexOf("base64,") > -1) {
       try {
         let targetFolder = getAttendancePhotoFolder();
-
         let parts = imgBase64.split("base64,");
         let mimeType = parts[0].replace("data:", "").replace(";", "").trim() || "image/jpeg";
         let decodedData = Utilities.base64Decode(parts[1]);
 
-        let timeStamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "dd-MM-yyyy_HHmmss");
+        let timeStamp = Utilities.formatDate(now, "Asia/Kolkata", "dd-MM-yyyy_HHmmss");
         let cleanType = type.toString().replace(/[^a-zA-Z0-9]/g, "_");
         let fileName = empId + "_" + cleanType + "_" + timeStamp + ".jpg";
 
@@ -1214,9 +1259,9 @@ function processPunch(empId, type, location, imgBase64) {
         let driveFile = targetFolder.createFile(blob);
         try {
           driveFile.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-        } catch(shErr) {}
+        } catch (shErr) {}
         imageUrl = driveFile.getUrl();
-      } catch(err) {
+      } catch (err) {
         imageUrl = "Image Upload Failed (" + err.message + ")";
         console.error("Selfie upload failed: " + err.toString());
       }
@@ -1227,24 +1272,43 @@ function processPunch(empId, type, location, imgBase64) {
 
     const logHeaders = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
     let hasEmpNameCol = logHeaders.findIndex(h => h.toString().replace(/_/g, " ").trim().toUpperCase() === "EMPLOYEE NAME") !== -1;
-    
-    // imgBase64 की जगह अब imageUrl सेव होगा
-    if(hasEmpNameCol) { sheet.appendRow([new Date(), empName, empId, type, location, imageUrl]); } 
-    else { sheet.appendRow([new Date(), empId, type, location, imageUrl]); }
-    
-        let timeStr = Utilities.formatDate(new Date(), "Asia/Kolkata", "hh:mm a");
-    if (type === "Short Break (Out)") {
-      return `Short Break Punch Out recorded at ${timeStr}. Break duration working hours se cut hoga.`;
-    } else if (type === "Short Break (In)") {
-      return `Short Break Punch In recorded at ${timeStr}. Break duration (Out se In tak) working hours aur salary se deduct hoga.`;
-    } else if (type === "Punch In") {
-      return `Shift Start (Punch In) successfully registered at ${timeStr}!`;
-    } else if (type === "Punch Out") {
-      return `Shift End (Punch Out) successfully registered at ${timeStr}!`;
+
+    if (hasEmpNameCol) {
+      sheet.appendRow([now, empName, empId, type, location, imageUrl]);
     } else {
-      return `Success: Registered ${type} status log onto system arrays.`;
+      sheet.appendRow([now, empId, type, location, imageUrl]);
     }
-  } catch(e) { return "Ledger Exception: " + e.message; }
+
+    // CRITICAL: Flush immediately so next authenticateUser read sees the new row 100% of the time!
+    SpreadsheetApp.flush();
+
+    let timeStr = Utilities.formatDate(now, "Asia/Kolkata", "hh:mm a");
+    let dateKey = Utilities.formatDate(now, "Asia/Kolkata", "yyyy-MM-dd");
+    let msg = `Success: Registered ${type} status log onto system arrays.`;
+    if (type === "Short Break (Out)") {
+      msg = `Short Break Punch Out recorded at ${timeStr}. Break duration working hours se cut hoga.`;
+    } else if (type === "Short Break (In)") {
+      msg = `Short Break Punch In recorded at ${timeStr}. Break duration (Out se In tak) working hours aur salary se deduct hoga.`;
+    } else if (type === "Punch In") {
+      msg = `Shift Start (Punch In) successfully saved at ${timeStr}!`;
+    } else if (type === "Punch Out") {
+      msg = `Shift End (Punch Out) successfully saved at ${timeStr}!`;
+    }
+
+    return {
+      success: true,
+      type: type,
+      timeStr: timeStr,
+      dateKey: dateKey,
+      message: msg
+    };
+  } catch (e) {
+    return { success: false, message: "Ledger Exception: " + e.message };
+  } finally {
+    if (lockAcquired) {
+      try { lock.releaseLock(); } catch (relErr) {}
+    }
+  }
 }
 
 // 4. SECURE REQUISITION APPLICATION PROCESSOR
